@@ -1,0 +1,40 @@
+# Pixel F1
+
+Corrida contra o relógio em 3D low poly pixelado (Three.js + Vite, tudo procedural). PC e celular.
+
+## Rodar / publicar
+
+```
+npm install
+npm run dev        # desenvolvimento
+npm run dev:mobile # HTTPS na rede local, para testar no celular (inclinação e áudio exigem HTTPS)
+npm run build      # gera dist/ (estático)
+```
+
+Cloudflare Pages: comando de build `npm run build`, pasta de saída `dist`.
+
+No celular, abra `https://<ip-do-pc>:<porta>` e aceite o aviso de certificado (é autoassinado, só para desenvolvimento).
+
+## Controles
+
+- PC: setas/WASD, Espaço = freio de mão, R = reiniciar volta, Esc = pausa. Gamepad: RT/A acelera, LT/B freia, X freio de mão, Y reinicia, Start pausa.
+- Celular (paisagem): ◀ ▶ à esquerda, ▼ freio e ▲ acelerador à direita. Opções: inclinar para esterçar (pede permissão no iOS; só funciona em HTTPS; o centro é calibrado no início de cada volta), inverter inclinação, tela cheia.
+- Qualidade: Baixo, Médio, Alto e Ultra (menos pixelado). A resolução ainda baixa sozinha se o fps cair.
+- Direção no celular: botões ◀ ▶ ou joystick analógico (Opções → Direção).
+- Horário: amanhecer, manhã, tarde, entardecer, noite (faróis acendem sozinhos), hora real do aparelho e vaporwave (`src/timeOfDay.js`).
+- Painel: velocímetro e conta-giros com ponteiro, marcha no centro (`src/gauges.js`).
+
+## Ajustes e extensão
+
+- Todas as constantes (física, câmera, pista, render, partículas, áudio): `src/config.js`.
+- Pistas: 11 pistas (5 inspiradas em circuitos de F1, 5 originais, incluindo a montanhosa Sakura Tōge). Cenário genérico em `src/scenery.js` (opções por pista em `def.scenery`), decoração própria de cada pista em `src/trackDecor.js`. Para criar uma, adicione um objeto em `src/tracks.js` (pontos de controle da spline). Valide com `npm run trackcheck` (comprimento, raio mínimo, seções próximas demais, gera SVG).
+- Carros: `src/cars.js` (stats, motor, câmbio, cores, proporções do modelo). 8 fórmulas e 6 esportivos de rua, todos fictícios (inspirados em arquétipos: roadster 4 cilindros, cupê rotativo, cupê 6 em linha, V8 central, GT V12, muscle car V8).
+- Som do motor: `src/engineSynth.js`, síntese procedural sem samples. Cada cilindro dispara um pulso de pressão no ângulo certo do virabrequim (ciclo de 720°), que passa por coletores por bancada, escapamento modelado como guia de onda (atraso pelo comprimento do tubo e reflexão) e abafador. Perfis com parâmetros reais (cilindros, ordem de ignição, marcha lenta, corte de giro, comprimento dos tubos). Roda num AudioWorklet. `src/drivetrain.js` calcula a rotação pelo câmbio (relações por marcha, diferencial, raio da roda, trocas automáticas, embreagem na largada, limitador). `npm run enginecheck` confere que o tom de cada motor bate com a frequência de ignição e grava WAVs se passar uma pasta.
+
+## Ferramentas de desenvolvimento
+
+- `?debug` na URL: overlay (fps, escala, draw calls, partículas, checkpoints), `T` liga o piloto automático, `+`/`-` acelera o tempo.
+  `?debug&auto` liga o piloto; `?debug&bench` mede 2 voltas de cada carro (resultado em `window.__bench`).
+  O piloto automático fica num chunk separado que só carrega com `?debug`.
+- `npm run sim`: simulação headless (Node) das voltas de todos os carros com o piloto automático.
+- `npm run e2e`: testes Playwright (usa o Edge instalado; `PW_CHANNEL=chrome` para Chrome). Requer `npm run build && npm run preview` rodando. Screenshots em `shots/`.

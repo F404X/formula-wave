@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#111114" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="description" content="Pixel F1 — corrida contra o relógio em 3D low poly pixelado." />
+  <title>Pixel F1</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Crect width='8' height='8' fill='%23111'/%3E%3Crect x='1' y='3' width='6' height='2' fill='%23ffd400'/%3E%3Crect x='1' y='2' width='1' height='4' fill='%23ffd400'/%3E%3Crect x='6' y='2' width='1' height='4' fill='%23ffd400'/%3E%3C/svg%3E" />
+</head>
+<body>
+  <canvas id="view"></canvas>
+  <div id="vfx"></div>
+
+  <div id="hud" class="hidden">
+    <div class="hud-l panel">
+      <div class="lbl"><span data-i18n="lap">Volta</span> <b id="h-lap">1</b></div>
+      <div id="h-time" class="big">0:00.000</div>
+      <div id="h-delta" class="delta"></div>
+    </div>
+    <div class="hud-c">
+      <div class="sec" id="h-s0">S1</div><div class="sec" id="h-s1">S2</div><div class="sec" id="h-s2">S3</div>
+    </div>
+    <div class="hud-r">
+      <div class="panel times">
+        <div><span data-i18n="best">Melhor</span> <b id="h-best">--:--.---</b></div>
+        <div><span data-i18n="last">Última</span> <b id="h-last">--:--.---</b></div>
+      </div>
+      <button class="icon" id="b-mute" aria-label="Som">♪</button>
+      <button class="icon" id="b-pause" aria-label="Pausa">II</button>
+    </div>
+    <div id="h-speed" class="speed"><canvas id="g-spd" aria-label="km/h"></canvas><canvas id="g-rpm" aria-label="rpm"></canvas></div>
+    <div id="h-flag" class="flag hidden"></div>
+  </div>
+
+  <div id="countdown" class="hidden"></div>
+  <div id="toast" class="hidden"></div>
+
+  <div id="touch" class="hidden">
+    <div class="tgroup left">
+      <button data-ctl="left" aria-label="Esquerda">◀</button>
+      <button data-ctl="right" aria-label="Direita">▶</button>
+      <div data-ctl="stick" class="stick" aria-label="Joystick"><i></i></div>
+    </div>
+    <div class="tgroup right">
+      <button data-ctl="brake" class="brake" aria-label="Freio">▼</button>
+      <button data-ctl="gas" class="gas" aria-label="Acelerar">▲</button>
+    </div>
+  </div>
+
+  <div id="menu" class="screen">
+    <div class="card">
+      <h1><span data-i18n="title">PIXEL F1</span></h1>
+      <p class="sub" data-i18n="subtitle">Contra o relógio</p>
+      <div class="row info">
+        <button class="mini" id="m-trackprev" aria-label="prev">◀</button>
+        <div><small data-i18n="track">Pista</small><b id="m-track"></b></div>
+        <button class="mini" id="m-tracknext" aria-label="next">▶</button>
+      </div>
+      <div class="row info"><div><small id="m-car"></small><b id="m-best"></b></div></div>
+      <button class="btn primary" id="m-play" data-i18n="play">Correr</button>
+      <button class="btn" id="m-garage" data-i18n="garage">Garagem</button>
+      <button class="btn" id="m-options" data-i18n="options">Opções</button>
+      <p class="hint" id="m-hint"></p>
+    </div>
+  </div>
+
+  <div id="options" class="screen hidden">
+    <div class="card">
+      <h2 data-i18n="options">Opções</h2>
+      <div class="opt"><span data-i18n="language">Idioma</span><div class="seg" id="o-lang"><button data-v="pt">PT</button><button data-v="en">EN</button></div></div>
+      <div class="opt"><span data-i18n="quality">Qualidade</span><div class="seg" id="o-quality"><button data-v="low" data-i18n="low">Baixo</button><button data-v="medium" data-i18n="medium">Médio</button><button data-v="high" data-i18n="high">Alto</button><button data-v="ultra" data-i18n="ultra">Ultra</button></div></div>
+      <div class="opt"><span data-i18n="tod">Horário</span><div class="cyc"><button class="mini" id="o-todprev" aria-label="prev">◀</button><b id="o-tod"></b><button class="mini" id="o-todnext" aria-label="next">▶</button></div></div>
+      <div class="opt"><span data-i18n="ghost">Fantasma</span><button class="tog" id="o-ghost"></button></div>
+      <div class="opt"><span data-i18n="sound">Som</span><button class="tog" id="o-sound"></button></div>
+      <div class="opt touch-only"><span data-i18n="gyro">Inclinar</span><button class="tog" id="o-gyro"></button></div>
+      <div class="opt touch-only"><span data-i18n="gyroInvert">Inverter</span><button class="tog" id="o-gyroinv"></button></div>
+      <div class="opt touch-only"><span data-i18n="gyroSens">Sensibilidade</span><div class="seg" id="o-gyrosens"><button data-v="high" data-i18n="sensHigh">Alta</button><button data-v="medium" data-i18n="sensMed">Média</button><button data-v="low" data-i18n="sensLow">Baixa</button></div></div>
+      <div class="opt touch-only"><span data-i18n="gyroCal">Recentralizar</span><button class="tog" id="o-gyrocal" data-i18n="gyroCalBtn">Calibrar agora</button></div>
+      <div class="opt touch-only"><span data-i18n="steerCtl">Direção</span><div class="seg" id="o-steer"><button data-v="buttons" data-i18n="steerButtons">Botões</button><button data-v="stick" data-i18n="steerStick">Joystick</button></div></div>
+      <div class="opt"><span data-i18n="fullscreen">Tela cheia</span><button class="tog" id="o-fs"></button></div>
+      <p class="hint" id="o-msg"></p>
+      <button class="btn primary" id="o-back" data-i18n="back">Voltar</button>
+    </div>
+  </div>
+
+  <div id="pause" class="screen hidden">
+    <div class="card">
+      <h2 data-i18n="paused">Pausado</h2>
+      <button class="btn primary" id="p-resume" data-i18n="resume">Continuar</button>
+      <button class="btn" id="p-restart" data-i18n="restart">Reiniciar volta</button>
+      <button class="btn" id="p-options" data-i18n="options">Opções</button>
+      <button class="btn" id="p-garage" data-i18n="garage">Garagem</button>
+      <button class="btn" id="p-menu" data-i18n="menu">Menu</button>
+    </div>
+  </div>
+
+  <div id="garage" class="hidden">
+    <div class="gpanel">
+      <div class="gsel">
+        <button class="mini" id="g-prev" aria-label="prev">◀</button>
+        <div class="gname"><b id="g-name"></b><small id="g-role"></small></div>
+        <button class="mini" id="g-next" aria-label="next">▶</button>
+      </div>
+      <div id="g-stats"></div>
+      <div class="glbl" data-i18n="primary">Cor principal</div><div class="swatches" id="g-c1"></div>
+      <div class="glbl" data-i18n="secondary">Cor secundária</div><div class="swatches" id="g-c2"></div>
+      <div class="glbl" data-i18n="trail">Rastro</div><div class="chips" id="g-trails"></div>
+      <div class="gbtns">
+        <button class="btn" id="g-back" data-i18n="back">Voltar</button>
+        <button class="btn primary" id="g-play" data-i18n="play">Correr</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
