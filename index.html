@@ -63,8 +63,10 @@
       <div data-ctl="stick" class="stick" aria-label="Joystick"><i></i></div>
     </div>
     <div class="tgroup right">
+      <div class="bcol">
       <button data-ctl="hb" class="hb" aria-label="Freio de mão / Handbrake"><svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18c3-1 5-3 6-6s3-5 7-6"/><path d="M14 20c2-.5 3.500-1.500 5-4"/></svg></button>
-      <button data-ctl="brake" class="brake" aria-label="Freio">▼</button>
+        <button data-ctl="brake" class="brake" aria-label="Freio">▼</button>
+      </div>
       <button data-ctl="gas" class="gas" aria-label="Acelerar">▲</button>
     </div>
   </div>
@@ -93,6 +95,7 @@
       <div id="m-modes" class="iconrow modes" role="group"></div>
       <div id="m-tracks" class="tracks" role="group"></div>
       <div id="m-driftopt" class="iconrow drift hidden" role="group"></div>
+      <button class="btn drift-only" id="m-guide"><i data-ic="help"></i><span data-i18n="drift_guide">Como fazer drift</span></button>
       <button class="carcard" id="m-carcard" aria-label="Garagem"><span class="cimg" id="m-carimg"></span><span class="cinfo"><small id="m-car"></small><b id="m-best"></b></span><i data-ic="garage"></i></button>
       <div class="mbtns">
         <button class="btn primary" id="m-play"><i data-ic="play"></i><span data-i18n="play">Correr</span></button>
@@ -125,6 +128,8 @@
     </div>
   </div>
 
+  <div id="guide" class="screen hidden"><div class="card"></div></div>
+
   <div id="pause" class="screen hidden">
     <div class="card">
       <h2 data-i18n="paused">Pausado</h2>
@@ -132,6 +137,7 @@
       <button class="btn" id="p-restart" data-i18n="restart">Reiniciar volta</button>
       <button class="btn" id="p-options" data-i18n="options">Opções</button>
       <button class="btn" id="p-garage" data-i18n="garage">Garagem</button>
+      <button class="btn drift-only" id="p-guide">?  <span data-i18n="drift_guide">Como fazer drift</span></button>
       <button class="btn drift-only" id="p-enddrift" data-i18n="drift_end">Encerrar sessão</button>
       <button class="btn" id="p-menu" data-i18n="menu">Menu</button>
     </div>

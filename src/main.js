@@ -26,6 +26,7 @@ import { buildEndlessMap, createEndlessTimer, endlessTod } from './endlessMaps.j
 import { createGarage } from './garage.js';
 import { createTimeOfDay, TODS } from './timeOfDay.js';
 import { settings, saveSettings, loadBest, saveBest, loadGhost, saveGhost, loadDriftBest, saveDriftBest } from './storage.js';
+import { createDriftGuide } from './driftGuide.js';
 import { t, tl, setLang, getLang, applyI18n } from './i18n.js';
 
 const params = new URLSearchParams(location.search);
@@ -424,7 +425,8 @@ const menuApi = {
 const menuUi = createMenuUi(menuApi);
 
 // ---------- screens ----------
-const SCREENS = ['menu', 'options', 'pause', 'garage', 'results'];
+const SCREENS = ['menu', 'options', 'pause', 'garage', 'results', 'guide'];
+const driftGuide = createDriftGuide({ el: $('guide') });
 function hideScreens() { SCREENS.forEach((s) => $(s).classList.add('hidden')); }
 function show(name) { hideScreens(); $(name).classList.remove('hidden'); }
 function applyTouchUi() {
@@ -521,7 +523,12 @@ function setMuted(m) { settings.muted = m; saveSettings(); audio.setMuted(m); re
 
 // ---------- bindings (registered once) ----------
 const on = (id, fn) => $(id).addEventListener('click', fn);
-on('m-play', startRace);
+on('m-play', () => {
+  if (kind === 'drift' && !settings.driftGuideSeen) { settings.driftGuideSeen = true; saveSettings(); driftGuide.open(startRace); } // first drift session: show the guide, then start
+  else startRace();
+});
+on('m-guide', () => driftGuide.open());
+on('p-guide', () => driftGuide.open());
 on('m-garage', () => { garageFrom = null; goGarage(); });
 on('m-options', () => goOptions('menu'));
 on('m-carcard', () => { garageFrom = null; goGarage(); });

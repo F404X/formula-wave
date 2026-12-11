@@ -37,3 +37,17 @@ body.mode-drift #drift-hud { display: block; }
 #results .r-score em { display: block; font-style: normal; font-weight: 900; color: #ffe14d; }
 #results .r-stats { display: grid; grid-template-columns: 1fr auto; gap: 0.2em 1em; margin-bottom: 0.8em; font-size: 0.95em; }
 #results .r-stats span { color: var(--dim); } #results .r-stats b { text-align: right; font-variant-numeric: tabular-nums; }
+
+#guide { z-index: 40; background: rgba(8,8,12,0.93); }
+#guide .card { position: relative; width: min(520px, 100%); max-height: 100%; overflow-y: auto; }
+#guide .gart svg { width: 100%; height: auto; display: block; border: 2px solid #33333d; }
+#guide h3 { margin: 0.2em 0 0; color: var(--acc); font-size: 1.05em; }
+#guide ul { margin: 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: 0.25em; font-size: 0.92em; }
+.gdots { display: flex; gap: 6px; justify-content: center; } .gdots i { width: 8px; height: 8px; border-radius: 50%; background: #444; } .gdots i.on { background: var(--acc); }
+.gbtn { display: flex; gap: 0.5em; } .gbtn .btn { flex: 1; } .gbtn .btn:disabled { opacity: 0.35; }
+.gx { position: absolute; top: 6px; right: 8px; background: none; border: 0; color: #fff; font-size: 1.3em; padding: 0.2em 0.4em; }
+@media (max-height: 420px) and (orientation: landscape) {
+  #guide .card { display: grid; grid-template-columns: 1fr 1fr; column-gap: 0.9em; align-items: start; }
+  #guide h2, #guide .gbtn, #guide .gdots { grid-column: 1 / -1; } #guide .gart { grid-row: 2 / 5; } #guide ul { font-size: 0.85em; }
+}
+#m-guide, #p-guide { display: none; } body.mode-drift #m-guide, body.mode-drift #p-guide { display: flex; align-items: center; justify-content: center; gap: 0.4em; }

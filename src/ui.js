@@ -10,6 +10,7 @@ const rays = (r0, r1, n = 8) => Array.from({ length: n }, (_, i) => { const a = 
 const bars = (n, star) => S([0, 1, 2, 3].map((i) => `<rect x="${3 + i * 5}" y="${17 - i * 4.2}" width="3.4" height="${4 + i * 4.2}" rx="0.8" fill="currentColor" stroke="none" opacity="${i < n ? 1 : 0.22}"/>`).join('') + (star ? '<path d="M20 2l.8 1.9 1.9.8-1.9.8L20 7.4l-.8-1.9-1.9-.8 1.9-.8z" fill="currentColor" stroke="none"/>' : ''));
 
 export const ICONS = {
+  help: S('<circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.600 2.600 0 1 1 3.600 2.400c-.8.4-1.100 1-1.100 1.800M12 17.200v.1"/>'),
   // modes
   bolt: S('<path d="M13 2L4.5 13.5H11L10 22l9-12h-6.5z"/>'),
   flag: S('<path d="M5 21V3"/><path d="M5 4h13l-2.5 4 2.5 4H5"/>'),

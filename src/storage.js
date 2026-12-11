@@ -13,7 +13,7 @@ const DEFAULTS = {
   lang: 'pt',
   quality: 'medium', aa: true, ghost: false, gyro: false, gyroInvert: false, gyroSens: 'medium', steerCtl: 'buttons', touchSize: 'm', touchTheme: 'classic', muted: false,
   car: 'falcao', track: 'eifel', trail: 'none', colors: {}, tod: 'afternoon',
-  mode: null, modeTrack: {}, driftSession: 't120', // game mode (modes.js), last track per mode, drift session option
+  mode: null, modeTrack: {}, driftSession: 't120', driftGuideSeen: false, // game mode (modes.js), last track per mode, drift session option
 };
 
 export const settings = { ...DEFAULTS, ...read('settings', {}) };

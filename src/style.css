@@ -48,11 +48,12 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 /* touch size: --tk scales height, --wk width (portrait barely widens: four buttons must fit side by side) */
 body { --tk: 1.3; --wk: var(--tk); --js: clamp(120px, calc(34vmin * var(--wk)), 280px); --gh: calc(max(84px, 27vmin) * var(--tk)); }
 body.ts-s { --tk: 1; } body.ts-m { --tk: 1.3; } body.ts-l { --tk: 1.7; }
-.tgroup button { width: calc(max(64px, 19vmin) * var(--wk)); height: calc(max(64px, 19vmin) * var(--tk)); border-radius: 18%; border: 3px solid rgba(255,255,255,0.35); background: rgba(20,20,26,0.45); color: #fff; font-size: calc(max(22px, 7vmin) * var(--tk)); touch-action: none; }
-.tgroup button.gas { width: calc(max(76px, 23vmin) * var(--wk)); height: var(--gh); border-color: var(--acc); color: var(--acc); }
+.tgroup button { width: calc(max(64px, 19vmin) * var(--wk)); height: calc(max(64px, 19vmin) * var(--tk)); border-radius: 18%; border: 3px solid rgba(255,255,255,0.35); background: rgba(20,20,26,0.45); color: #fff; font-size: calc(max(22px, 7vmin) * var(--tk)); touch-action: none; max-width: 20vw; }
+.tgroup button.gas { width: calc(max(76px, 23vmin) * var(--wk)); height: var(--gh); max-width: 24vw; border-color: var(--acc); color: var(--acc); }
 .tgroup button.brake { border-color: var(--bad); color: var(--bad); }
+.bcol { display: flex; flex-direction: column; gap: 2vmin; align-items: center; }
 .tgroup button.hb { display: none; border-color: #2de2e6; color: #2de2e6; }
-body.mode-drift .tgroup button.hb { display: block; }
+body.mode-drift .tgroup button.hb { display: block; height: calc(max(48px, 14vmin) * var(--tk)); }
 .tgroup button.hb svg { width: 1.1em; height: 1.1em; vertical-align: middle; }
 .tgroup button.on { background: rgba(255, 212, 0, 0.4); }
 #touch.gyro .left { display: none; }
