@@ -456,6 +456,7 @@ function goOptions(from) { optionsReturn = from; show('options'); refreshOptions
 
 function refreshMenu() {
   applyI18n();
+  { const m = MODES.find((x) => x.id === (settings.mode || modeOfTrack(trackDef.id))); $('m-sub').textContent = m ? tl(m.desc) : t('subtitle'); }
   menuUi.refresh(); // mode icons + track cards with thumbnails (ui.js)
   $('m-carimg').style.backgroundImage = carThumbCss(carThumb(carDef, ...carColors(carDef.id)), ...carColors(carDef.id));
   $('m-car').textContent = `${carDef.name} — ${tl(carDef.role)}`;
