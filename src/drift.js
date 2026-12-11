@@ -10,6 +10,7 @@
 // The judged score pops out of the car as a number that floats up and fades (DOM, projected from the car's 3D position).
 import * as THREE from 'three';
 import { TRACK } from './config.js';
+import './drift.css';
 
 const D2R = Math.PI / 180;
 export const DRIFT_RULES = {

@@ -5,13 +5,16 @@ import { TRACKS } from './tracks.js';
 import { buildTrack } from './track.js';
 import { CARS, STAT_BARS, PALETTE } from './cars.js';
 import { createCarState, placeOnTrack, stepCar } from './physics.js';
+import { stepDrift } from './driftPhysics.js';
+import { createDrift, createPopups, isNewBest, DRIFT_RULES } from './drift.js';
+import { buildOpenCity, CITY_TOD } from './openCity.js';
 import { createTimer, fmtTime, SPLIT_EVERY } from './timing.js';
 import { buildWorld } from './scene.js';
 import { buildDecor } from './trackDecor.js';
 import { buildCarModel, buildCarModelUltra, setUltraEnv } from './carModel.js';
 import { createPost } from './post.js';
 import { createMenuUi, hydrateIcons, icon, buildCarStrip, carThumb, carThumbCss } from './ui.js';
-import { MODES, tracksOf, trackOutline, DRIFT_SESSIONS, modeOfTrack } from './modes.js';
+import { MODES, tracksOf, trackOutline, DRIFT_SESSIONS, modeOfTrack, findMap } from './modes.js';
 import { createChaseCamera } from './camera.js';
 import { createParticles, TRAILS } from './particles.js';
 import { createAudio } from './audio.js';
@@ -22,8 +25,8 @@ import { createMinimap } from './minimap.js';
 import { buildEndlessMap, createEndlessTimer, endlessTod } from './endlessMaps.js';
 import { createGarage } from './garage.js';
 import { createTimeOfDay, TODS } from './timeOfDay.js';
-import { settings, saveSettings, loadBest, saveBest, loadGhost, saveGhost } from './storage.js';
-import { t, tl, setLang, applyI18n } from './i18n.js';
+import { settings, saveSettings, loadBest, saveBest, loadGhost, saveGhost, loadDriftBest, saveDriftBest } from './storage.js';
+import { t, tl, setLang, getLang, applyI18n } from './i18n.js';
 
 const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug');
@@ -67,24 +70,37 @@ let best = null, ghostData = null, lastLap = null;
 const ghostRec = [];
 let stepCount = 0, acc = 0, countdown = 0, pendingHit = 0, dustAcc = 0, smokeAcc = 0, toastUntil = 0, secResetAt = 0, menuT = 0;
 const debug = { warp: 1, autopilot: null, onLap: null };
+// game kind of the loaded map: 'race' (time attack), 'endless', 'drift' (drift.js scoring), 'open' (openCity.js free roam)
+let kind = 'race', drift = null, driftBest = null;
+const popups = createPopups($('dpops'));
+const kindOf = (def) => (def.open ? 'open' : def.drift ? 'drift' : def.endless ? 'endless' : 'race');
+const driftSession = () => DRIFT_SESSIONS.find((s) => s.id === settings.driftSession) || DRIFT_SESSIONS[1];
 
 const carColors = (id) => settings.colors[id] || CARS.find((c) => c.id === id).colors;
 
 function loadTrack(id) {
-  trackDef = TRACKS.find((d) => d.id === id) || TRACKS[0];
+  trackDef = findMap(id) || TRACKS[0];
   settings.track = trackDef.id;
+  kind = kindOf(trackDef);
+  settings.modeTrack[modeOfTrack(trackDef.id)] = trackDef.id;
   if (world) { world.dispose(); decor.dispose(); particles.dispose(); }
+  drift?.dispose(); drift = null;
   const endless = trackDef.endless ? buildEndlessMap(trackDef, { car, seed: SEED }) : null; // infinite road, streamed chunks (endless.js)
-  track = endless ? endless.track : buildTrack(trackDef);
-  world = endless ? endless.world : buildWorld(track, TOUCH);
-  decor = endless ? endless.decor : buildDecor(track, world.scene, TOUCH);
-  const look = endless ? endlessTod(trackDef) : null;
-  tod.force(look?.force, look?.over); // Night City is always night, Forest gets mist; other maps follow the user's time of day
+  const city = trackDef.open ? buildOpenCity(trackDef, { seed: SEED, mobile: TOUCH }) : null; // open world (openCity.js)
+  const gen = endless || city;
+  track = gen ? gen.track : buildTrack(trackDef);
+  world = gen ? gen.world : buildWorld(track, TOUCH);
+  decor = gen ? gen.decor : buildDecor(track, world.scene, TOUCH);
+  const look = endless ? endlessTod(trackDef) : city ? CITY_TOD : trackDef.tod ? { force: trackDef.tod } : null;
+  tod.force(look?.force, look?.over); // Night City is always night, Forest gets mist, drift tracks / city have a fixed dusk look; others follow the user's time of day
   document.body.classList.toggle('endless', !!endless);
+  for (const k of ['race', 'endless', 'drift', 'open']) document.body.classList.toggle('mode-' + k, kind === k);
   tod.attach(world.scene);
   particles = createParticles(world.scene, TOUCH ? PARTICLES.MOBILE : PARTICLES.DESKTOP, PARTICLES.TRAIL_SCALE);
-  timer = endless ? createEndlessTimer() : createTimer(track);
-  if (!endless) minimap.setTrack(track);
+  timer = gen || kind === 'drift' ? createEndlessTimer() : createTimer(track);
+  if (kind === 'drift') drift = createDrift(track, world.scene, driftSession());
+  if (city) minimap.setOverview(city.overview);
+  else if (!endless) minimap.setTrack(track);
   shadow = new THREE.Mesh(shadowGeo, shadowMat);
   shadow.scale.set(1.25, 1, 2.7);
   world.scene.add(shadow);
@@ -113,7 +129,11 @@ function selectCar(id) {
 
 function loadRecords() {
   if (!carDef || !track) return;
-  if (trackDef.endless) { best = { time: null, sectors: null, splits: null, bestSectors: [null, null, null] }; ghostData = null; return; } // no records on endless maps
+  if (kind !== 'race') { // no lap records on endless / drift / open maps (drift keeps its own best score)
+    best = { time: null, sectors: null, splits: null, bestSectors: [null, null, null] }; ghostData = null;
+    driftBest = kind === 'drift' ? loadDriftBest(trackDef.id, driftSession().id) : null;
+    return;
+  }
   best = loadBest(trackDef.id, carDef.id) || { time: null, sectors: null, splits: null, bestSectors: [null, null, null] };
   ghostData = loadGhost(trackDef.id, carDef.id);
 }
@@ -128,6 +148,7 @@ function startRace() {
   countdown = 3.999; lastCd = 4;
   chase.snap(car);
   resetSectors(); $('h-flag').classList.add('hidden');
+  if (drift) { drift.S.session = driftSession(); drift.reset(); popups.clear(); }
   setMode('countdown');
 }
 let lastCd = 4;
@@ -151,7 +172,10 @@ function togglePause() {
 function resume() { hideScreens(); audio.pause(false); setMode(prevMode); }
 
 function simStep(inp) {
-  stepCar(car, carDef.stats, inp, track, PHYS.STEP);
+  if (kind === 'drift') stepDrift(car, carDef.stats, inp, track, PHYS.STEP); // drift handling profile on top of the car's stats
+  else stepCar(car, carDef.stats, inp, track, PHYS.STEP);
+  track.collide?.(car, carDef.stats, PHYS.STEP); // open city: buildings, props, city edge
+  if (drift) drift.update(PHYS.STEP, car);
   timer.update(PHYS.STEP, car.prevIdx, car.idx, car.jumped);
   if (car.hit > pendingHit) pendingHit = car.hit;
   if (timer.running && stepCount++ % 4 === 0) ghostRec.push(+car.x.toFixed(2), +car.z.toFixed(2), +car.yaw.toFixed(3));
@@ -201,8 +225,10 @@ const hudCache = {};
 const setText = (id, s) => { if (hudCache[id] !== s) { hudCache[id] = s; $(id).textContent = s; } };
 
 function updateHud(now) {
-  if (track.endless) { // no lap/time/sectors: just the distance driven
+  if (kind === 'drift') { updateDriftHud(); gauges.update(car.speed * 3.6, drive.rpm, car.vf < -0.5 ? 'R' : drive.gear, now); minimap.update(car); return; }
+  if (track.endless || track.open) { // no lap/time/sectors: just the distance driven
     setText('h-time', `${(track.distance(car) / 1000).toFixed(2)} km`);
+    if (track.open) minimap.update(car);
     gauges.update(car.speed * 3.6, drive.rpm, car.vf < -0.5 ? 'R' : drive.gear, now);
     return;
   }
@@ -222,6 +248,61 @@ function updateHud(now) {
   if (hudCache.delta !== d) { hudCache.delta = d; const el = $('h-delta'); el.textContent = d; el.className = `delta ${d.startsWith('-') ? 'good' : 'bad'}`; }
   if (toastUntil && now > toastUntil) { toastUntil = 0; $('toast').classList.add('hidden'); } else if (toastUntil) $('toast').classList.remove('hidden');
   if (secResetAt && now > secResetAt) { secResetAt = 0; resetSectors(); }
+}
+
+// ---------- drift mode: HUD, score popups, results ----------
+const fmtPts = (n) => Math.round(n).toLocaleString(getLang() === 'pt' ? 'pt-BR' : 'en-US');
+const fmtClock = (s) => { if (s == null) return '--:--'; s = Math.max(0, s); const m = Math.floor(s / 60), r = Math.floor(s % 60); return `${m}:${r < 10 ? '0' : ''}${r}`; };
+function updateDriftHud() {
+  const S = drift.S, ses = S.session;
+  setText('dh-total', fmtPts(S.total));
+  let goal = ses.kind === 'time' ? `${t('drift_time')} ${fmtClock(S.timeLeft)}` : ses.kind === 'target' ? `${t('drift_target')} ${fmtPts(ses.value)} · ${fmtClock(S.time)}` : `${t('drift_free')} · ${fmtClock(S.time)}`;
+  if (driftBest) goal += ` · ${t('drift_best')} ${ses.kind === 'target' ? fmtClock(driftBest.time) : fmtPts(driftBest.score)}`;
+  setText('dh-goal', goal);
+  setText('dh-live', S.cur ? '+' + fmtPts(S.live) : '');
+  setText('dh-mult', S.cur || S.combo > 0 ? `x${S.mult.toFixed(2)}` : '');
+  const link = S.cur ? 1 : Math.max(0, S.linkLeft / DRIFT_RULES.LINK);
+  if (hudCache.link !== link) { hudCache.link = link; $('dh-link').style.transform = `scaleX(${link.toFixed(3)})`; }
+}
+function flushDriftEvents() {
+  const S = drift.S;
+  for (const e of S.events) {
+    if (e.type === 'drift') {
+      const tags = e.tags.map((k) => t('drift_tag_' + k)).join(' · ');
+      popups.spawn(chase.cam, e.x, e.z, `<small>${t('drift_' + e.grade)}</small>+${fmtPts(e.score)}${tags ? `<em>${tags}</em>` : ''}`, e.grade);
+      audio.chime?.(e.grade === 'perfect' || e.grade === 'great');
+    } else if (e.type === 'fail') popups.spawn(chase.cam, e.x, e.z, t('drift_fail_' + e.reason), 'fail');
+    else if (e.type === 'clip') popups.spawn(chase.cam, e.x, e.z, t('drift_clip'), 'clip');
+  }
+  S.events.length = 0;
+  if (S.done && mode === 'race') showResults();
+}
+function showResults() {
+  const S = drift.S, ses = S.session;
+  if (!S.done) drift.end(car);
+  flushPopupsOnly();
+  const target = ses.kind === 'target';
+  const nb = (target ? S.done && S.total >= ses.value : S.total > 0) && isNewBest(ses, driftBest, S);
+  if (nb) { driftBest = { score: S.total, drift: S.bestDrift, time: target ? +S.doneTime.toFixed(2) : null, car: carDef.id }; saveDriftBest(trackDef.id, ses.id, driftBest); }
+  $('r-track').textContent = `${tl(trackDef.name)} · ${tl(ses.label)}`;
+  $('r-label').textContent = target ? t('drift_reached') : t('drift_score');
+  $('r-score').textContent = target ? (S.total >= ses.value ? fmtClock(S.doneTime) : '--:--') : fmtPts(S.total);
+  $('r-new').classList.toggle('hidden', !nb);
+  const row = (k, v) => `<span>${t(k)}</span><b>${v}</b>`;
+  $('r-stats').innerHTML = [target ? row('drift_score', fmtPts(S.total)) : '', row('drift_count', S.drifts), row('drift_bestDrift', fmtPts(S.bestDrift)),
+    row('drift_maxCombo', `x${(1 + Math.min(DRIFT_RULES.COMBO_MAX, S.maxCombo) * DRIFT_RULES.COMBO_STEP).toFixed(2)}`),
+    row('drift_best', driftBest ? (target ? fmtClock(driftBest.time) : fmtPts(driftBest.score)) : t('drift_noBest'))].join('');
+  audio.pause(false);
+  setMode('results'); show('results'); applyI18n($('results'));
+  $('r-label').textContent = target ? t('drift_reached') : t('drift_score');
+}
+const flushPopupsOnly = () => { if (drift) drift.S.events.length = 0; };
+// drift: the camera looks between the nose and the direction of travel, so a big slide stays readable
+const camCar = { x: 0, z: 0, yaw: 0, vf: 0 };
+function camTarget() {
+  if (kind !== 'drift') return car;
+  camCar.x = car.x; camCar.z = car.z; camCar.vf = car.speed; camCar.yaw = car.yaw + (car.beta || 0) * 0.6;
+  return camCar;
 }
 
 function syncCar() {
@@ -309,11 +390,12 @@ function frame(now) {
     acc += dt * debug.warp;
     while (acc >= PHYS.STEP) { acc -= PHYS.STEP; debug.autopilot?.(car, inp); simStep(inp); }
   } else if (mode === 'countdown') tickCountdown(dt);
+  if (drift) flushDriftEvents();
   syncCar();
   carModel.spin?.(car.vf * dt);
   if (mode !== 'paused') { effects(dt, inp); particles.update(dt); decor.update(dt, chase.cam); }
   if (mode === 'menu') { menuT += dt; chase.orbit(car.x, car.z, menuT); }
-  else if (mode !== 'paused') chase.update(car, carDef.stats.vmax, dt);
+  else if (mode !== 'paused') chase.update(camTarget(), carDef.stats.vmax, dt);
   updateGhost();
   if (mode !== 'menu') updateHud(now);
   const live = mode === 'race' || mode === 'countdown';
@@ -330,14 +412,19 @@ const menuApi = {
   get mode() { return settings.mode || modeOfTrack(trackDef.id); },
   get track() { return trackDef.id; },
   get driftSession() { return settings.driftSession || 't120'; },
-  selectMode(id) { settings.mode = id; const list = tracksOf(id); if (list.length && !list.some((d) => d.id === trackDef.id)) { loadTrack(list[0].id); } saveSettings(); refreshMenu(); },
-  selectTrack(id) { if (TRACKS.some((d) => d.id === id)) loadTrack(id); saveSettings(); refreshMenu(); },
-  selectDriftSession(id) { settings.driftSession = id; saveSettings(); refreshMenu(); },
+  selectMode(id) {
+    settings.mode = id;
+    const list = tracksOf(id);
+    if (list.length && !list.some((d) => d.id === trackDef.id)) loadTrack((list.find((d) => d.id === settings.modeTrack[id]) || list[0]).id); // last track used in that mode
+    saveSettings(); refreshMenu();
+  },
+  selectTrack(id) { if (findMap(id)) { loadTrack(id); settings.mode = modeOfTrack(id); } saveSettings(); refreshMenu(); },
+  selectDriftSession(id) { settings.driftSession = id; if (drift) drift.S.session = driftSession(); loadRecords(); saveSettings(); refreshMenu(); },
 };
 const menuUi = createMenuUi(menuApi);
 
 // ---------- screens ----------
-const SCREENS = ['menu', 'options', 'pause', 'garage'];
+const SCREENS = ['menu', 'options', 'pause', 'garage', 'results'];
 function hideScreens() { SCREENS.forEach((s) => $(s).classList.add('hidden')); }
 function show(name) { hideScreens(); $(name).classList.remove('hidden'); }
 function applyTouchUi() {
@@ -372,7 +459,9 @@ function refreshMenu() {
   menuUi.refresh(); // mode icons + track cards with thumbnails (ui.js)
   $('m-carimg').style.backgroundImage = carThumbCss(carThumb(carDef, ...carColors(carDef.id)), ...carColors(carDef.id));
   $('m-car').textContent = `${carDef.name} — ${tl(carDef.role)}`;
-  $('m-best').textContent = trackDef.endless ? t('noRecordEndless') : best.time != null ? `${t('bestTime')} ${fmtTime(best.time)}` : t('noTime');
+  $('m-best').textContent = kind === 'endless' ? t('noRecordEndless') : kind === 'open' ? t('open_free')
+    : kind === 'drift' ? (driftBest ? `${t('drift_best')} ${driftSession().kind === 'target' ? fmtClock(driftBest.time) : fmtPts(driftBest.score)}` : t('drift_noBest'))
+    : best.time != null ? `${t('bestTime')} ${fmtTime(best.time)}` : t('noTime');
   $('m-hint').textContent = TOUCH ? t('hintTouch') : t('hintKeys');
 }
 
@@ -446,6 +535,9 @@ const sameCarFromPause = () => garageFrom === 'pause' && carDef.id === carAtGara
 const backToPause = () => { garageFrom = null; setMode('paused'); show('pause'); audio.pause(true); };
 on('p-garage', () => { garageFrom = 'pause'; carAtGarage = carDef.id; audio.pause(false); goGarage(); });
 on('p-menu', goMenu);
+on('p-enddrift', () => { if (drift) { hideScreens(); showResults(); } });
+on('r-retry', startRace);
+on('r-menu', goMenu);
 on('g-prev', () => cycleCar(-1));
 on('g-next', () => cycleCar(1));
 on('g-back', () => (sameCarFromPause() ? backToPause() : goMenu()));
@@ -516,7 +608,9 @@ window.addEventListener('pointerdown', firstGesture);
 window.addEventListener('keydown', firstGesture);
 
 // ---------- boot ----------
-if (!TRACKS.some((d) => d.id === settings.track)) settings.track = TRACKS[0].id;
+if (!findMap(settings.track)) settings.track = TRACKS[0].id;
+if (!settings.mode || !tracksOf(settings.mode).some((d) => d.id === settings.track)) settings.mode = modeOfTrack(settings.track);
+settings.modeTrack ||= {};
 if (!TRAILS.includes(settings.trail)) settings.trail = 'none';
 hydrateIcons();
 post.configure({ ultra: ultra(), aa: settings.aa });
@@ -531,7 +625,7 @@ if (DEBUG) {
     THREE, renderer, input, debug, car, settings, CARS, TRACKS, CAMERA, drive,
     get track() { return track; }, get timer() { return timer; }, get carDef() { return carDef; },
     get mode() { return mode; }, get best() { return best; }, get fps() { return fps; }, get scale() { return scale; },
-    get particles() { return particles; }, get ghostData() { return ghostData; }, get ghostVisible() { return ghostModel.group.visible; },
+    get particles() { return particles; }, get drift() { return drift; }, get kind() { return kind; }, popups, get ghostData() { return ghostData; }, get ghostVisible() { return ghostModel.group.visible; },
     startRace, selectCar, goMenu, goGarage, togglePause, restart, resize, loadTrack,
     skipCountdown() { countdown = 0.001; },
     setTod(v) { settings.tod = tod.set(v); },
