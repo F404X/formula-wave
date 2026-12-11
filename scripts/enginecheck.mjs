@@ -3,7 +3,7 @@
 // Asserts: no NaN/Inf, peak, clicks, crest factor, loudness spread across engines, rev-up/down times, pitch.
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { EngineSynth, ENGINES } from '../src/engineSynth.js';
-import { createDrivetrain } from '../src/drivetrain.js';
+import { createDrivetrain, GEARBOXES } from '../src/drivetrain.js';
 import { CARS } from '../src/cars.js';
 
 const SR = 48000, FPS = 60, BLK = SR / FPS, out = process.argv[2];
@@ -58,9 +58,9 @@ function spectrum(x) {
   }
   return { dBA: 10 * Math.log10(a / frames / (N * N * 0.375 / 2) + 1e-12), centroid: cen / tot };
 }
-function pitch(x, fExp) { // dominant period via autocorrelation around the expected one
+function pitch(x, fExp, span = 1.6) { // dominant period via autocorrelation around the expected one
   let best = 0, bl = 1;
-  for (let lag = Math.floor(SR / (fExp * 1.6)); lag <= Math.ceil(SR / (fExp / 1.6)); lag++) {
+  for (let lag = Math.floor(SR / (fExp * span)); lag <= Math.ceil(SR / (fExp / span)); lag++) {
     let s = 0; for (let i = 0; i < x.length - lag; i++) s += x[i] * x[i + lag];
     if (s > best) { best = s; bl = lag; }
   }
@@ -87,13 +87,14 @@ const SCEN = {
   wall: { dur: 6, f: (t) => ({ thr: t > 0.5 && t < 5 ? 1 : 0, engaged: true, wall: true }) },
   liftoff: { dur: 4, v0: 0.45, f: (t) => ({ thr: t < 1.5 ? 1 : 0, engaged: true }) },
   grass: { dur: 4, v0: 0.3, f: () => ({ thr: 1, engaged: true, grass: true }) },
+  lift: { dur: 5, v0: 0.55, f: (t) => ({ thr: t < 1.5 || t > 3.6 ? 1 : 0, engaged: true }) }, // flat out, lift (blow-off / flutter / overrun pops), back on it
   reverse: { dur: 3, f: (t) => ({ thr: t > 0.3 ? 1 : 0, engaged: true, reverse: true }) },
 };
 function run(id, name, sc, synth) {
   const def = carFor(id), s = def.stats, d = createDrivetrain(); d.setCar(def);
   const syn = synth || new EngineSynth(SR); if (!synth) syn.setProfile(ENGINES[id]);
   let v = (sc.v0 || 0) * s.vmax;
-  const n = Math.round(sc.dur * FPS), buf = new Float32Array(n * BLK), trace = [];
+  const n = Math.round(sc.dur * FPS), buf = new Float32Array(n * BLK), trace = []; let maxFlut = 0;
   for (let k = 0; k < n; k++) {
     const t = k / FPS, dt = 1 / FPS, c = sc.f(t);
     if (c.engaged && !c.wall) {
@@ -108,9 +109,9 @@ function run(id, name, sc, synth) {
     if (!Number.isFinite(d.rpm)) throw new Error(`${id} ${name}: rpm NaN`);
     trace.push([t, d.rpm, d.gear, d.load]);
     syn.set(d.rpm, d.load, d.cut, 1);
-    syn.render(buf.subarray(k * BLK, (k + 1) * BLK));
+    syn.render(buf.subarray(k * BLK, (k + 1) * BLK)); maxFlut = Math.max(maxFlut, syn.flut);
   }
-  return { buf, trace, d };
+  return { buf, trace, d, maxFlut };
 }
 // time from t0 until rpm first crosses `level` (direction up/down)
 const cross = (tr, t0, level, up) => { const e = tr.find(([t, r]) => t >= t0 && (up ? r >= level : r <= level)); return e ? e[0] - t0 : Infinity; };
@@ -154,24 +155,79 @@ for (const [id, p] of Object.entries(ENGINES)) {
   failIf(Math.abs(hold - launchRpm) > launchRpm * 0.08, `${id}: countdown hold ${Math.round(hold)} vs launch ${launchRpm}`);
   failIf(!(goMin < hold * 0.97), `${id}: no rpm dip at GO`);
   failIf(wallAvg > p.redline * 0.7, `${id}: wall push sits at ${Math.round(wallAvg)} rpm`);
+  failIf(p.flut && res.lift.maxFlut < 0.1, `${id}: no blow-off / flutter on a real throttle lift (peak ${res.lift.maxFlut.toFixed(2)})`);
   failIf(res.launch.d.gear < 2, `${id}: no upshift in launch run`);
   // pitch must follow the firing frequency at steady rpm (even-fire engines)
   const syn = new EngineSynth(SR); syn.setProfile(p);
   for (const frac of [0.2, 0.6, 0.9]) {
     const rpm = p.idle + (p.redline - p.idle) * frac, b = new Float32Array(SR / 2);
     syn.set(rpm, 1, false, 1); syn.render(b); syn.render(b);
-    const fFire = (rpm / 60) * (p.cyl / 2), ratio = pitch(b.subarray(0, 12000), fFire) / fFire;
-    failIf(p.header[0] === p.header[1] && ![0.5, 1, 2].some((r) => Math.abs(ratio - r) < 0.08 * r), `${id}: pitch ratio ${ratio.toFixed(2)} at ${Math.round(rpm)} rpm`);
+    const fFire = (rpm / 60) * (p.cyl / 2), ratio = pitch(b.subarray(0, 12000), fFire, 2.2) / fFire;
+    failIf(![0.5, 1, 2].some((r) => Math.abs(ratio - r) < 0.08 * r), `${id}: pitch ratio ${ratio.toFixed(2)} at ${Math.round(rpm)} rpm`);
   }
 }
 const lv = Object.values(loud), spread = Math.max(...lv) - Math.min(...lv);
+if (process.env.CAL) console.log('LOUD ' + JSON.stringify(loud));
 console.log(`loudness spread across engines ${spread.toFixed(1)} dB (mean of dBA and LUFS)`);
 failIf(spread > 3, `loudness spread ${spread.toFixed(1)} dB`);
+// pitch, turbo whistle / flutter and supercharger whine must be where the physics says
+function tone(x, f) { // Goertzel amplitude at f
+  const w = (2 * Math.PI * f) / SR; let re = 0, im = 0;
+  for (let i = 0; i < x.length; i++) { re += x[i] * Math.cos(w * i); im += x[i] * Math.sin(w * i); }
+  return (2 * Math.hypot(re, im)) / x.length;
+}
+const hp3k = (x) => { const w = (2 * Math.PI * 3000) / SR, al = Math.sin(w) / 1.414, c = Math.cos(w), a0 = 1 + al; return biquad(x, (1 + c) / 2 / a0, -(1 + c) / a0, (1 + c) / 2 / a0, (-2 * c) / a0, (1 - al) / a0); };
+for (const [id, p] of Object.entries(ENGINES)) {
+  const fmt = [];
+  for (const frac of [0.3, 0.7, 0.95]) {
+    const rpm = p.idle + (p.redline - p.idle) * frac;
+    if (p.sc) { // whine = rpm/60 * scr, must be the strongest line in +-20% and clearly above the same engine without blower
+      const syn = new EngineSynth(SR), off = new EngineSynth(SR), noSc = { ...p, sc: 0 }; syn.setProfile(p); off.setProfile(noSc);
+      const a = new Float32Array(SR * 0.5), b = new Float32Array(SR * 0.5);
+      for (const [s, buf] of [[syn, a], [off, b]]) { s.set(rpm, 1, false, 1); s.render(new Float32Array(SR)); s.render(buf); }
+      const fw = (rpm / 60) * p.scr; let bf = 0, bv = 0;
+      for (let f = fw * 0.8; f < fw * 1.2; f += fw * 0.005) { const v = tone(a, f); if (v > bv) { bv = v; bf = f; } }
+      const gain = 20 * Math.log10(bv / (tone(b, bf) + 1e-9));
+      fmt.push(`whine ${bf.toFixed(0)}Hz (exp ${fw.toFixed(0)}) +${gain.toFixed(0)}dB`);
+      failIf(Math.abs(bf / fw - 1) > 0.02 || gain < 6, `${id}: supercharger whine at ${bf.toFixed(0)} Hz, expected ${fw.toFixed(0)}, +${gain.toFixed(1)} dB over no-blower`);
+    }
+    if (p.turbo && frac > 0.6) { // whistle follows boost
+      const syn = new EngineSynth(SR); syn.setProfile(p); const a = new Float32Array(SR * 0.5);
+      syn.set(rpm, 1, false, 1); for (let i = 0; i < 8; i++) syn.render(new Float32Array(SR / 2)); syn.render(a);
+      const fw = (p.whis || [1500, 4000])[0] + (p.whis || [1500, 4000])[1] * syn.boost; let bf = 0, bv = 0;
+      for (let f = fw * 0.9; f < fw * 1.1; f += fw * 0.004) { const v = tone(a, f); if (v > bv) { bv = v; bf = f; } }
+      fmt.push(`whistle ${bf.toFixed(0)}Hz boost ${syn.boost.toFixed(2)}`);
+      failIf(Math.abs(bf / fw - 1) > 0.03 || syn.boost < 0.6, `${id}: whistle at ${bf.toFixed(0)} Hz vs ${fw.toFixed(0)}, boost ${syn.boost.toFixed(2)}`);
+    }
+  }
+  if (fmt.length) console.log(`tone ${id.padEnd(7)} ${fmt.join(' | ')}`);
+  if (p.flut) { // lift at full boost: hiss/chatter above 3 kHz must be clearly there, and never a click
+    const run1 = (pp) => { const syn = new EngineSynth(SR); syn.setProfile(pp); const a = new Float32Array(SR * 1.2); syn.set(p.redline * 0.7, 1, false, 1);
+      for (let i = 0; i < 6; i++) syn.render(new Float32Array(SR / 2)); syn.set(p.redline * 0.7, 0, false, 1); syn.render(a); return a; };
+    const a = run1(p), b = run1({ ...p, flut: 0 }), w = a.subarray(SR * 0.05, SR * 0.7), w0 = b.subarray(SR * 0.05, SR * 0.7);
+    const d = 10 * Math.log10((meanSq(hp3k(w)) + 1e-12) / (meanSq(hp3k(w0)) + 1e-12)), st = stats(a);
+    console.log(`flutter ${id.padEnd(5)} HF >3k after lift +${d.toFixed(1)} dB vs no flutter, peak ${st.peak.toFixed(2)} jump ${st.jump.toFixed(2)} (${p.chat ? 'chatter ' + p.chat + ' Hz' : 'blow-off'})`);
+    failIf(d < 3 || st.peak > 0.9 || st.jump > 0.5, `${id}: flutter +${d.toFixed(1)} dB, peak ${st.peak.toFixed(2)}, jump ${st.jump.toFixed(2)}`);
+  }
+}
+// gearing: every car has a real engine + box, shifts land in the useful rev range, final drive is plausible
+for (const car of CARS.filter((c) => c.look.type === 'road')) {
+  const d = createDrivetrain(); d.setCar(car); const r = d.ratios, e = d.eng, v1 = ((e.redline * 0.96 * 2 * Math.PI * car.wheelR) / 60 / (r[0] * d.final)) * 3.6;
+  const drops = r.slice(1).map((x, i) => (e.redline * 0.96 * x) / r[i]), minDrop = Math.min(...drops);
+  failIf(!ENGINES[car.engine] || !GEARBOXES[car.gearbox], `${car.id}: unknown engine/gearbox`);
+  failIf(minDrop < e.redline * 0.5 || minDrop < e.idle * 1.5, `${car.id}: shift drops to ${Math.round(minDrop)} rpm`);
+  failIf(d.final < 2 || d.final > 7.5, `${car.id}: final drive ${d.final.toFixed(2)}`);
+  // over-speed in top gear (downhill / wind): ignition cut keeps the rpm at the limiter, no overshoot
+  const dl = createDrivetrain(); dl.setCar(car); let cuts = 0, hi = 0;
+  for (let k = 0; k < 180; k++) { dl.update(car.stats.vmax * 1.12, 1, 1 / 60, true, false); if (dl.cut) cuts++; hi = Math.max(hi, dl.rpm); }
+  failIf(!cuts || hi > e.limiter + 160, `${car.id}: limiter (cuts ${cuts}, max rpm ${Math.round(hi)} vs ${e.limiter})`);
+  console.log(`gearing ${car.id.padEnd(9)} ${car.gearbox.padEnd(5)} ${r.length} gears  final ${d.final.toFixed(2)}  1st tops out ${v1.toFixed(0)} km/h  vmax ${(car.stats.vmax * 3.6).toFixed(0)}  lowest rpm after an upshift ${Math.round(minDrop)}`);
+}
 // car switch mid-sound must not click
 {
   const syn = new EngineSynth(SR); syn.setProfile(ENGINES.v10f1);
   const b = new Float32Array(SR); syn.set(15000, 1, false, 1); syn.render(b.subarray(0, SR / 2));
-  syn.setProfile(ENGINES.v8cross); syn.set(900, 0.2, false, 1); syn.render(b.subarray(SR / 2));
+  syn.setProfile(ENGINES.v8sc); syn.set(900, 0.2, false, 1); syn.render(b.subarray(SR / 2));
   const st = stats(b); console.log(`car switch: peak ${st.peak.toFixed(2)} jump ${st.jump.toFixed(2)}`);
   failIf(st.bad || st.jump > 0.5, 'click/NaN on car switch');
   if (out) writeFileSync(`${out}/switch.wav`, wav(b));

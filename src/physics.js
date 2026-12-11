@@ -35,7 +35,7 @@ export function stepCar(c, s, input, track, dt) {
   const steerMax = PHYS.MAX_STEER / (1 + sp * PHYS.STEER_SPEED_FALLOFF);
   const delta = -c.steer * steerMax; // + = left
   let target = (vf * Math.tan(delta)) / PHYS.WHEELBASE;
-  const grip = s.grip * (grass ? PHYS.GRASS_GRIP : 1);
+  const grip = s.grip * (grass ? PHYS.GRASS_GRIP : 1) * (track.gripMul ?? 1); // gripMul: dirt roads (endless maps)
   const maxYaw = (grip * (hb ? PHYS.HANDBRAKE_YAW : 1)) / Math.max(sp, 3);
   const limited = clamp(target, -maxYaw, maxYaw);
   const excess = Math.abs(target - limited);
@@ -72,7 +72,7 @@ export function stepCar(c, s, input, track, dt) {
   const ca = Math.cos(da), sa = Math.sin(da);
   let f2 = vf * ca - vr * sa;
   let r2 = vf * sa + vr * ca;
-  const latGrip = PHYS.LAT_GRIP_DECAY * s.stability * (grass ? PHYS.GRASS_GRIP : 1) * (hb ? PHYS.HANDBRAKE_GRIP : 1);
+  const latGrip = PHYS.LAT_GRIP_DECAY * s.stability * (grass ? PHYS.GRASS_GRIP : 1) * (hb ? PHYS.HANDBRAKE_GRIP : 1) * (track.gripMul ?? 1);
   const keep = Math.exp(-latGrip * dt);
   const lost = r2 * (1 - keep);
   r2 -= lost;
@@ -88,10 +88,11 @@ export function stepCar(c, s, input, track, dt) {
   // --- track contact ---
   const loc = track.locate(c.x, c.z, c.idx, c.loc);
   c.prevIdx = c.idx; c.idx = loc.idx; c.d = loc.d; c.jumped = loc.global;
-  c.onKerb = loc.dist > TRACK.HALF_WIDTH && loc.dist <= TRACK.HALF_WIDTH + TRACK.KERB_WIDTH;
-  c.onGrass = loc.dist - PHYS.CAR_HALF_WIDTH * 0.5 > TRACK.HALF_WIDTH + TRACK.KERB_WIDTH;
+  const HW = track.halfWidth ?? TRACK.HALF_WIDTH; // per-track road width / barrier offset (endless maps), default = TRACK
+  c.onKerb = loc.dist > HW && loc.dist <= HW + TRACK.KERB_WIDTH;
+  c.onGrass = loc.dist - PHYS.CAR_HALF_WIDTH * 0.5 > HW + TRACK.KERB_WIDTH;
   c.hit = 0;
-  const lim = TRACK.BARRIER_DIST - PHYS.CAR_HALF_WIDTH;
+  const lim = (track.barrier ?? TRACK.BARRIER_DIST) - PHYS.CAR_HALF_WIDTH;
   if (loc.dist > lim) {
     const sg = Math.sign(loc.d), nx = loc.nx * sg, nz = loc.nz * sg; // outward
     c.x -= nx * (loc.dist - lim); c.z -= nz * (loc.dist - lim);

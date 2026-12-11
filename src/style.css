@@ -45,22 +45,39 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 #touch { position: fixed; inset: 0; pointer-events: none; }
 .tgroup { position: absolute; bottom: 0; display: flex; gap: 2vmin; padding: 0 max(3vmin, env(safe-area-inset-right)) max(4vmin, env(safe-area-inset-bottom)) max(3vmin, env(safe-area-inset-left)); pointer-events: auto; touch-action: none; }
 .tgroup.left { left: 0; } .tgroup.right { right: 0; align-items: flex-end; }
-.tgroup button { width: max(64px, 19vmin); height: max(64px, 19vmin); border-radius: 18%; border: 3px solid rgba(255,255,255,0.35); background: rgba(20,20,26,0.45); color: #fff; font-size: max(22px, 7vmin); touch-action: none; }
-.tgroup button.gas { width: max(76px, 23vmin); height: max(84px, 27vmin); border-color: var(--acc); color: var(--acc); }
+/* touch size: --tk scales height, --wk width (portrait barely widens: four buttons must fit side by side) */
+body { --tk: 1.3; --wk: var(--tk); --js: clamp(120px, calc(34vmin * var(--wk)), 280px); --gh: calc(max(84px, 27vmin) * var(--tk)); }
+body.ts-s { --tk: 1; } body.ts-m { --tk: 1.3; } body.ts-l { --tk: 1.7; }
+.tgroup button { width: calc(max(64px, 19vmin) * var(--wk)); height: calc(max(64px, 19vmin) * var(--tk)); border-radius: 18%; border: 3px solid rgba(255,255,255,0.35); background: rgba(20,20,26,0.45); color: #fff; font-size: calc(max(22px, 7vmin) * var(--tk)); touch-action: none; }
+.tgroup button.gas { width: calc(max(76px, 23vmin) * var(--wk)); height: var(--gh); border-color: var(--acc); color: var(--acc); }
 .tgroup button.brake { border-color: var(--bad); color: var(--bad); }
 .tgroup button.on { background: rgba(255, 212, 0, 0.4); }
 #touch.gyro .left { display: none; }
-.tgroup .stick { display: none; position: relative; width: clamp(120px, 34vmin, 220px); height: clamp(120px, 34vmin, 220px); border-radius: 50%; border: 3px solid rgba(255,255,255,0.35); background: rgba(20,20,26,0.45); touch-action: none; }
+.tgroup .stick { display: none; position: relative; width: var(--js); height: var(--js); border-radius: 50%; border: 3px solid rgba(255,255,255,0.35); background: rgba(20,20,26,0.45); touch-action: none; }
 .stick::before { content: ''; position: absolute; left: 12%; right: 12%; top: 50%; height: 4px; margin-top: -2px; background: rgba(255,255,255,0.22); }
 .stick i { position: absolute; left: 50%; top: 50%; width: 44%; height: 44%; margin: -22% 0 0 -22%; border-radius: 50%; border: 3px solid var(--acc); background: rgba(255, 212, 0, 0.35); pointer-events: none; }
 .stick.on { border-color: var(--acc); } .stick.on i { background: rgba(255, 212, 0, 0.6); }
+/* button themes (classic = the rules above) */
+body.tt-neon .tgroup button, body.tt-neon .stick { background: rgba(12, 4, 36, 0.4); border: 2px solid #2de2e6; color: #2de2e6; box-shadow: 0 0 10px #2de2e6, inset 0 0 10px rgba(45,226,230,0.35); }
+body.tt-neon .tgroup button.gas { border-color: #ff4fa3; color: #ff4fa3; box-shadow: 0 0 10px #ff4fa3, inset 0 0 10px rgba(255,79,163,0.35); }
+body.tt-neon .tgroup button.brake { border-color: #ffe14d; color: #ffe14d; box-shadow: 0 0 10px #ffe14d, inset 0 0 10px rgba(255,225,77,0.3); }
+body.tt-neon .tgroup button.on, body.tt-neon .stick.on { background: rgba(255, 79, 163, 0.45); }
+body.tt-neon .stick i { border-color: #ff4fa3; background: rgba(255,79,163,0.35); }
+body.tt-solid .tgroup button, body.tt-solid .stick { background: #2a2a34; border: 4px solid #fff; border-radius: 14%; color: #fff; box-shadow: 0 5px 0 #000; }
+body.tt-solid .stick { border-radius: 50%; }
+body.tt-solid .tgroup button.gas { background: var(--acc); border-color: #fff; color: #111; }
+body.tt-solid .tgroup button.brake { background: var(--bad); border-color: #fff; color: #fff; }
+body.tt-solid .tgroup button.on, body.tt-solid .stick.on { transform: translateY(4px); box-shadow: 0 1px 0 #000; filter: brightness(1.25); }
+body.tt-ghost .tgroup button, body.tt-ghost .stick, body.tt-ghost .stick i { background: none; border-color: transparent; color: transparent; box-shadow: none; } /* touch areas keep working, only the drawing disappears */
+body.tt-ghost .stick::before { display: none; }
 .joy #touch .stick { display: block; }
 .joy #touch [data-ctl=left], .joy #touch [data-ctl=right] { display: none; }
 
 /* ---------- menus ---------- */
 .screen { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(8,8,10,0.45); padding: 12px; overflow: auto; touch-action: pan-y; }
 .card { background: var(--bg); border: 2px solid #33333d; border-top: 4px solid var(--acc); padding: 1.1em 1.4em; width: min(420px, 100%); display: flex; flex-direction: column; gap: 0.55em; font-size: var(--u); }
-h1 { margin: 0; color: var(--acc); font-size: 2.4em; letter-spacing: 0.08em; text-shadow: 4px 4px 0 #000; text-align: center; }
+h1 { margin: 0; text-align: center; line-height: 0; }
+.logo { width: min(78vw, 360px); height: auto; filter: drop-shadow(0 0 10px rgba(255,79,163,0.45)); }
 h2 { margin: 0 0 0.3em; color: var(--acc); font-size: 1.4em; }
 .sub { margin: 0 0 0.4em; text-align: center; color: var(--dim); text-transform: uppercase; letter-spacing: 0.2em; font-size: 0.85em; }
 .row.info { display: flex; align-items: center; gap: 0.5em; background: var(--bg2); padding: 0.4em 0.6em; }
@@ -104,9 +121,9 @@ body.vapor:not(.in-garage) #view { filter: saturate(1.35) contrast(1.08) hue-rot
 
 @media (orientation: portrait) {
   .gpanel { top: auto; width: 100%; height: 56%; border-left: 0; border-top: 3px solid var(--acc); padding: 10px 14px max(12px, env(safe-area-inset-bottom)); }
-  .hud-c { top: auto; bottom: calc(max(64px, 19vmin) + max(4vmin, env(safe-area-inset-bottom)) + 14px); }
-  .joy .hud-c { bottom: calc(clamp(120px, 34vmin, 220px) + max(4vmin, env(safe-area-inset-bottom)) + 14px); }
-  .sec { min-width: 4em; }
+  body { --wk: calc(1 + (var(--tk) - 1) * 0.12); }
+  .hud-c { left: calc(50% + 26px); } /* top row, right of the timer: big touch buttons would put it on the car */
+  .sec { min-width: 3.3em; padding: 0.3em 0.35em; }
   .hud-r .times { display: none; }
   .speed { bottom: auto; top: calc(max(8px, env(safe-area-inset-top)) + 3.4em); left: auto; right: max(10px, env(safe-area-inset-right)); transform: none; align-items: flex-start; }
   .big { font-size: 1.6em; }
@@ -114,6 +131,12 @@ body.vapor:not(.in-garage) #view { filter: saturate(1.35) contrast(1.08) hue-rot
 @media (max-height: 420px) and (orientation: landscape) {
   :root { --u: 11px; }
   .card { padding: 0.7em 1em; gap: 0.4em; }
-  h1 { font-size: 1.8em; }
+  .logo { width: min(60vw, 280px); }
   .btn { padding: 0.45em; }
 }
+
+/* minimap: floating track outline, north-up, no background */
+#minimap { position: absolute; left: max(10px, env(safe-area-inset-left)); top: calc(max(8px, env(safe-area-inset-top)) + 5.6em); width: clamp(84px, 24vmin, 150px); height: clamp(84px, 24vmin, 150px); pointer-events: none; }
+
+/* endless maps (Serene Forest / Night City): no laps, sectors, delta or best/last times; the big readout shows km driven; no minimap */
+body.endless .hud-l .lbl, body.endless #h-delta, body.endless .hud-c, body.endless .hud-r .times, body.endless #minimap, body.endless #h-flag { display: none; }

@@ -6,8 +6,9 @@
   <meta name="theme-color" content="#111114" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="description" content="Pixel F1 — corrida contra o relógio em 3D low poly pixelado." />
-  <title>Pixel F1</title>
+  <meta name="description" content="Formula Wave — corrida contra o relógio em 3D low poly pixelado." />
+  <title>Formula Wave</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Crect width='8' height='8' fill='%23111'/%3E%3Crect x='1' y='3' width='6' height='2' fill='%23ffd400'/%3E%3Crect x='1' y='2' width='1' height='4' fill='%23ffd400'/%3E%3Crect x='6' y='2' width='1' height='4' fill='%23ffd400'/%3E%3C/svg%3E" />
 </head>
 <body>
@@ -20,6 +21,7 @@
       <div id="h-time" class="big">0:00.000</div>
       <div id="h-delta" class="delta"></div>
     </div>
+    <canvas id="minimap" aria-hidden="true"></canvas>
     <div class="hud-c">
       <div class="sec" id="h-s0">S1</div><div class="sec" id="h-s1">S2</div><div class="sec" id="h-s2">S3</div>
     </div>
@@ -52,7 +54,24 @@
 
   <div id="menu" class="screen">
     <div class="card">
-      <h1><span data-i18n="title">PIXEL F1</span></h1>
+      <h1><svg class="logo" viewBox="0 0 400 124" role="img" aria-label="Formula Wave">
+        <defs>
+          <linearGradient id="lgSun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe14d"/><stop offset=".5" stop-color="#ff4fa3"/><stop offset="1" stop-color="#8a3dff"/></linearGradient>
+          <linearGradient id="lgWave" x1="0" x2="1"><stop offset="0" stop-color="#ff4fa3"/><stop offset="1" stop-color="#2de2e6"/></linearGradient>
+          <mask id="lgCut"><rect width="400" height="124" fill="#fff"/><rect x="100" y="52" width="200" height="3" fill="#000"/><rect x="100" y="60" width="200" height="4" fill="#000"/><rect x="100" y="69" width="200" height="5" fill="#000"/></mask>
+        </defs>
+        <circle cx="200" cy="38" r="38" fill="url(#lgSun)" mask="url(#lgCut)"/>
+        <g transform="skewX(-14)" font-family="'Arial Black', Impact, 'Segoe UI', sans-serif" font-weight="900" font-style="italic">
+          <text aria-hidden="true" x="60" y="68" font-size="58" textLength="326" lengthAdjust="spacingAndGlyphs" fill="#000" transform="translate(4 4)">FORMULA</text>
+          <text x="60" y="68" font-size="58" textLength="326" lengthAdjust="spacingAndGlyphs" fill="#fff">FORMULA</text>
+          <text aria-hidden="true" x="180" y="112" font-size="40" textLength="172" lengthAdjust="spacingAndGlyphs" fill="#000" transform="translate(3 3)">WAVE</text>
+          <text x="180" y="112" font-size="40" textLength="172" lengthAdjust="spacingAndGlyphs" fill="url(#lgWave)">WAVE</text>
+        </g>
+        <g transform="skewX(-14)">
+          <rect x="108" y="86" width="64" height="6" fill="#2de2e6"/><rect x="82" y="97" width="90" height="6" fill="#ff4fa3"/><rect x="56" y="108" width="116" height="6" fill="#fff"/>
+        </g>
+        <path d="M232 119q12-9 24 0t24 0t24 0t24 0" fill="none" stroke="#2de2e6" stroke-width="3" stroke-linecap="square"/>
+      </svg></h1>
       <p class="sub" data-i18n="subtitle">Contra o relógio</p>
       <div class="row info">
         <button class="mini" id="m-trackprev" aria-label="prev">◀</button>
@@ -79,6 +98,8 @@
       <div class="opt touch-only"><span data-i18n="gyroInvert">Inverter</span><button class="tog" id="o-gyroinv"></button></div>
       <div class="opt touch-only"><span data-i18n="gyroSens">Sensibilidade</span><div class="seg" id="o-gyrosens"><button data-v="high" data-i18n="sensHigh">Alta</button><button data-v="medium" data-i18n="sensMed">Média</button><button data-v="low" data-i18n="sensLow">Baixa</button></div></div>
       <div class="opt touch-only"><span data-i18n="gyroCal">Recentralizar</span><button class="tog" id="o-gyrocal" data-i18n="gyroCalBtn">Calibrar agora</button></div>
+      <div class="opt touch-only"><span data-i18n="touchSize">Tamanho dos botões</span><div class="seg" id="o-tsize"><button data-v="s" data-i18n="sizeS">Pequeno</button><button data-v="m" data-i18n="sizeM">Médio</button><button data-v="l" data-i18n="sizeL">Grande</button></div></div>
+      <div class="opt touch-only"><span data-i18n="touchTheme">Tema dos botões</span><div class="seg" id="o-ttheme"><button data-v="classic" data-i18n="thClassic">Clássico</button><button data-v="neon" data-i18n="thNeon">Neon</button><button data-v="solid" data-i18n="thSolid">Sólido</button><button data-v="ghost" data-i18n="thGhost">Invisível</button></div></div>
       <div class="opt touch-only"><span data-i18n="steerCtl">Direção</span><div class="seg" id="o-steer"><button data-v="buttons" data-i18n="steerButtons">Botões</button><button data-v="stick" data-i18n="steerStick">Joystick</button></div></div>
       <div class="opt"><span data-i18n="fullscreen">Tela cheia</span><button class="tog" id="o-fs"></button></div>
       <p class="hint" id="o-msg"></p>

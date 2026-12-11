@@ -1,4 +1,4 @@
-# Pixel F1
+# Formula Wave
 
 Corrida contra o relógio em 3D low poly pixelado (Three.js + Vite, tudo procedural). PC e celular.
 
@@ -28,7 +28,7 @@ No celular, abra `https://<ip-do-pc>:<porta>` e aceite o aviso de certificado (�
 
 - Todas as constantes (física, câmera, pista, render, partículas, áudio): `src/config.js`.
 - Pistas: 11 pistas (5 inspiradas em circuitos de F1, 5 originais, incluindo a montanhosa Sakura Tōge). Cenário genérico em `src/scenery.js` (opções por pista em `def.scenery`), decoração própria de cada pista em `src/trackDecor.js`. Para criar uma, adicione um objeto em `src/tracks.js` (pontos de controle da spline). Valide com `npm run trackcheck` (comprimento, raio mínimo, seções próximas demais, gera SVG).
-- Carros: `src/cars.js` (stats, motor, câmbio, cores, proporções do modelo). 8 fórmulas e 6 esportivos de rua, todos fictícios (inspirados em arquétipos: roadster 4 cilindros, cupê rotativo, cupê 6 em linha, V8 central, GT V12, muscle car V8).
+- Carros: `src/cars.js` (stats, motor, câmbio, cores, proporções do modelo). 8 fórmulas e 16 esportivos de rua, todos fictícios (inspirados em arquétipos de vários países e épocas: hot hatch 5 cilindros, roadster V8 clássico, cupê japonês biturbo, boxer-6 traseiro, muscle cars V8 big-block e com compressor, superesportivos V6 híbrido, V8 central e V10, hipercarro V12, entre outros). Cada carro tem perfil de motor próprio em `ENGINES` (cilindros, ordem de ignição, escapamento, turbo com válvula de alívio/flutter, compressor com assobio) e câmbio em `GEARBOXES`; `npm run enginecheck` valida todos.
 - Som do motor: `src/engineSynth.js`, síntese procedural sem samples. Cada cilindro dispara um pulso de pressão no ângulo certo do virabrequim (ciclo de 720°), que passa por coletores por bancada, escapamento modelado como guia de onda (atraso pelo comprimento do tubo e reflexão) e abafador. Perfis com parâmetros reais (cilindros, ordem de ignição, marcha lenta, corte de giro, comprimento dos tubos). Roda num AudioWorklet. `src/drivetrain.js` calcula a rotação pelo câmbio (relações por marcha, diferencial, raio da roda, trocas automáticas, embreagem na largada, limitador). `npm run enginecheck` confere que o tom de cada motor bate com a frequência de ignição e grava WAVs se passar uma pasta.
 
 ## Ferramentas de desenvolvimento

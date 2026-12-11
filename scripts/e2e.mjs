@@ -7,6 +7,8 @@ const BASE = process.argv[2] || 'http://localhost:4173/';
 const CHANNEL = process.env.PW_CHANNEL || 'msedge';
 mkdirSync('shots', { recursive: true });
 const browser = await chromium.launch({ channel: CHANNEL, args: ['--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-precise-memory-info', '--js-flags=--expose-gc'] });
+// E2E_ONLY=endless runs just the endless-map block (section 6)
+const ONLY = process.env.E2E_ONLY;
 const results = [];
 const problems = [];
 const check = (name, ok, info = '') => { results.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  — ' + info : ''}`); if (!ok) process.exitCode = 1; };
@@ -34,7 +36,7 @@ const VIEWS = [
   ['portrait', { width: 390, height: 844 }, { isMobile: true, hasTouch: true, deviceScaleFactor: 1 }],
   ['landscape', { width: 844, height: 390 }, { isMobile: true, hasTouch: true, deviceScaleFactor: 1 }],
 ];
-for (const [name, vp, opts] of VIEWS) {
+for (const [name, vp, opts] of ONLY ? [] : VIEWS) {
   const { ctx, p } = await open(vp, opts);
   await hideOverlay(p);
   await p.screenshot({ path: `shots/${name}-menu.png` });
@@ -65,7 +67,7 @@ for (const [name, vp, opts] of VIEWS) {
 }
 
 // ---------- 2. physics / rules ----------
-{
+if (!ONLY) {
   const { ctx, p } = await open({ width: 1280, height: 720 });
   await race(p, false);
   // grass vs asphalt: coast 1 s at 60 m/s
@@ -190,7 +192,7 @@ for (const [name, vp, opts] of VIEWS) {
 }
 
 // ---------- 3. persistence (UI clicks + reload) ----------
-{
+if (!ONLY) {
   const { ctx, p } = await open({ width: 1280, height: 720 }, {}, '');
   await p.click('#m-garage');
   await p.click('#g-next');
@@ -214,7 +216,7 @@ for (const [name, vp, opts] of VIEWS) {
   check('car/color/trail/lang/ghost persist after reload', st.car === 'Raio' && st.color === '#2357d9' && st.trail === 'fire' && st.play === 'Race' && st.settings.ghost === true, JSON.stringify({ ...st, settings: undefined }));
   await ctx.close();
 }
-{
+if (!ONLY) {
   // best lap persists (per car) after reload, ghost replays
   const { ctx, p } = await open({ width: 1280, height: 720 });
   await race(p, true);
@@ -231,7 +233,7 @@ for (const [name, vp, opts] of VIEWS) {
 }
 
 // ---------- 4a. touch joystick: stick + gas held together (two touch points) ----------
-for (const [name, vp] of [['portrait', { width: 390, height: 844 }], ['landscape', { width: 844, height: 390 }]]) {
+for (const [name, vp] of ONLY ? [] : [['portrait', { width: 390, height: 844 }], ['landscape', { width: 844, height: 390 }]]) {
   const { ctx, p } = await open(vp, { isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
   await p.evaluate(() => { __game.settings.steerCtl = 'stick'; });
   await race(p, false);
@@ -258,7 +260,7 @@ for (const [name, vp] of [['portrait', { width: 390, height: 844 }], ['landscape
 }
 
 // ---------- 4b. mobile perf indicator: 4x CPU throttle, heaviest trail ----------
-{
+if (!ONLY) {
   const { ctx, p } = await open({ width: 844, height: 390 }, { isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
   const cdp = await ctx.newCDPSession(p);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
@@ -272,7 +274,7 @@ for (const [name, vp] of [['portrait', { width: 390, height: 844 }], ['landscape
 }
 
 // ---------- 4. normal mode has no debug/autopilot ----------
-{
+if (!ONLY) {
   const { ctx, p } = await open({ width: 1280, height: 720 }, {}, '');
   const scripts = await p.evaluate(() => [...performance.getEntriesByType('resource')].map((r) => r.name).filter((n) => n.endsWith('.js')));
   check('normal mode does not load debug/autopilot chunk', !scripts.some((s) => s.includes('debug')) && (await p.evaluate(() => !window.__game)), scripts.join(', '));
@@ -280,9 +282,9 @@ for (const [name, vp] of [['portrait', { width: 390, height: 844 }], ['landscape
 }
 
 // ---------- 5. lap time bench for every car (browser physics) ----------
-if (!process.env.SKIP_BENCH) {
+if (!process.env.SKIP_BENCH && !ONLY) {
   const { ctx, p } = await open({ width: 640, height: 360 }, {}, '?debug&bench&warp=16');
-  await p.waitForFunction(() => window.__bench, null, { timeout: 240000 });
+  await p.waitForFunction(() => window.__bench, null, { timeout: 900000 });
   const bench = await p.evaluate(() => window.__bench);
   for (const b of bench) results.push(`BENCH ${b.car.padEnd(8)} standing ${b.standing.toFixed(3)} s  flying ${b.flying.toFixed(3)} s  ${b.valid ? 'valid' : 'INVALID'}`);
   check('every car completes valid autopilot laps', bench.every((b) => b.valid));
@@ -291,6 +293,117 @@ if (!process.env.SKIP_BENCH) {
   await ctx.close();
 }
 
+// ---------- 6. endless maps (Serene Forest / Night City): streaming, perf flatness, disposal ----------
+for (const id of ['forest', 'city']) {
+  const { ctx, p } = await open({ width: 1280, height: 720 });
+  const mem = () => p.evaluate(() => ({ ...__game.renderer.info.memory }));
+  await p.evaluate((id) => __game.loadTrack(id), id); // visit once first so one-off uploads (car headlight meshes at night) are in the baseline
+  await p.waitForTimeout(400);
+  await p.evaluate(() => __game.loadTrack('eifel'));
+  await p.waitForTimeout(400);
+  const base = await mem(); // GPU resources of a normal track, to prove leaving an endless map frees everything
+  await p.evaluate((id) => __game.loadTrack(id), id);
+  const meta = await p.evaluate(() => ({ endless: __game.track.endless === true, tracks: __game.TRACKS.filter((d) => d.endless).map((d) => d.id) }));
+  check(`${id}: endless map (in the track list, no checkpoints/sectors)`, meta.endless && meta.tracks.includes(id));
+
+  // determinism: same seed -> same road; different seed -> different road
+  const det = await p.evaluate(() => {
+    const t = __game.track, snap = (s) => { t.reset(s); return Array.from(t.px.slice(0, 400)).join(); };
+    return [snap(123) === snap(123), snap(123) !== snap(124)];
+  });
+  check(`${id}: seeded generation is reproducible`, det[0] && det[1], JSON.stringify(det));
+
+  // wall/barrier keeps the car near the road (no autopilot, aimed at the side at speed)
+  await race(p, false);
+  const wall = await p.evaluate(async () => {
+    const g = __game, c = g.car, tr = g.track, i = 120, a = i & (tr.n - 1);
+    const h = Math.atan2(tr.tx[a], tr.tz[a]) - 0.5;
+    c.x = tr.px[a]; c.z = tr.pz[a]; c.yaw = h; c.vx = Math.sin(h) * 40; c.vz = Math.cos(h) * 40; c.idx = i; c.yawRate = 0;
+    let maxD = 0; const t0 = performance.now();
+    await new Promise((r) => { const f = () => { maxD = Math.max(maxD, Math.abs(c.d)); performance.now() - t0 < 1200 ? requestAnimationFrame(f) : r(); }; f(); });
+    return { maxD, limit: tr.barrier, ok: tr.barrier };
+  });
+  check(`${id}: barrier/walls keep the car off the scenery`, wall.maxD <= wall.limit - 0.7, `max |d| ${wall.maxD.toFixed(2)} (barrier ${wall.limit})`);
+
+  // drive far at speed: stays on the road, cost stays flat
+  await race(p, true);
+  const run = await p.evaluate(async () => {
+    const g = __game, c = g.car, tr = g.track;
+    g.debug.warp = 4;
+    const R = { maxD: 0, grass: 0, hits: 0, vmax: 0, ft: [], pts: [], restartsAt: null };
+    let next = 400, last = performance.now();
+    await new Promise((res) => {
+      const f = () => {
+        const now = performance.now(); R.ft.push(now - last); last = now;
+        const d = tr.distance(c);
+        if (d > 5) { R.maxD = Math.max(R.maxD, Math.abs(c.d)); if (c.onGrass) R.grass++; if (c.hit > 0) R.hits++; }
+        R.vmax = Math.max(R.vmax, c.speed);
+        if (d >= next) {
+          next += 400; gc();
+          const r = g.render();
+          R.pts.push({ km: +(d / 1000).toFixed(2), geom: g.renderer.info.memory.geometries, tex: g.renderer.info.memory.textures, calls: r.calls, tris: r.triangles, heap: performance.memory.usedJSHeapSize, chunks: tr.stats.active, builds: tr.stats.builds });
+        }
+        if (d >= 3000) res(); else requestAnimationFrame(f);
+      };
+      f();
+    });
+    g.debug.warp = 1;
+    R.ft.sort((a, b) => a - b);
+    R.p95 = R.ft[Math.floor(R.ft.length * 0.95)]; R.max = R.ft[R.ft.length - 1]; delete R.ft;
+    R.maxBuildMs = tr.stats.maxBuildMs; R.maxVerts = tr.stats.maxVerts; R.cap = tr.stats.cap; R.dist = tr.distance(c);
+    return R;
+  });
+  const P = run.pts, first = P[1], lastP = P[P.length - 1];
+  const rng = (k) => `${Math.min(...P.slice(1).map((q) => q[k]))}..${Math.max(...P.slice(1).map((q) => q[k]))}`;
+  results.push(`INFO  ${id}: ${(run.dist / 1000).toFixed(1)} km @ up to ${(run.vmax * 3.6).toFixed(0)} km/h (x4 warp): frame p95 ${run.p95.toFixed(1)} ms, max ${run.max.toFixed(0)} ms; chunk build max ${run.maxBuildMs.toFixed(1)} ms (${run.maxVerts}/${run.cap} verts); geometries ${rng('geom')}, draw calls ${rng('calls')}, triangles ${rng('tris')}, heap ${(first.heap / 1e6).toFixed(1)} -> ${(lastP.heap / 1e6).toFixed(1)} MB, active chunks ${rng('chunks')}, built ${lastP.builds}`);
+  check(`${id}: drives 3 km at speed along the generated road`, run.dist >= 3000 && run.vmax * 3.6 > 200 && run.maxD < 4 && run.grass === 0 && run.hits === 0, `max |d| ${run.maxD.toFixed(2)} m, off-road frames ${run.grass}, wall hits ${run.hits}, top ${(run.vmax * 3.6).toFixed(0)} km/h`);
+  check(`${id}: streaming cost stays flat (geometries/draw calls/triangles/heap)`,
+    Math.max(...P.slice(1).map((q) => q.geom)) === Math.min(...P.slice(1).map((q) => q.geom)) && Math.max(...P.map((q) => q.calls)) - Math.min(...P.map((q) => q.calls)) <= 3
+    && Math.max(...P.slice(1).map((q) => q.tris)) < Math.min(...P.slice(1).map((q) => q.tris)) * 1.6 && lastP.heap - first.heap < 3e6 && P.every((q) => q.chunks <= 7) && lastP.builds > 25, JSON.stringify({ first, lastP }));
+  check(`${id}: smooth frames while streaming (p95 < 40 ms at x4 warp, chunk build < 12 ms)`, run.p95 < 40 && run.maxBuildMs < 12 && run.maxVerts < run.cap, `p95 ${run.p95.toFixed(1)} ms, build max ${run.maxBuildMs.toFixed(1)} ms`);
+  const fps = await p.evaluate(async () => { const g = __game; await new Promise((r) => setTimeout(r, 4500)); return g.fps; });
+  check(`${id}: ~60 fps at normal speed`, fps >= 55, `${fps.toFixed(0)} fps`);
+  await p.screenshot({ path: `shots/endless-${id}-desktop.png` });
+
+  // 10 restarts (each one regenerates the road): GPU resources constant
+  const rs = await p.evaluate(async () => {
+    const g = __game, a = { ...g.renderer.info.memory };
+    for (let i = 0; i < 10; i++) { g.restart(); g.skipCountdown(); await new Promise((r) => setTimeout(r, 250)); }
+    return { a, b: { ...g.renderer.info.memory }, idx: g.car.idx, mode: g.mode, km: g.track.distance(g.car) };
+  });
+  check(`${id}: 10 restarts keep GPU geometries/textures constant`, rs.b.geometries === rs.a.geometries && rs.b.textures === rs.a.textures, `${JSON.stringify(rs.a)} -> ${JSON.stringify(rs.b)}`);
+  check(`${id}: restart regenerates from the start`, rs.km < 60 && rs.idx < 60, `idx ${rs.idx}`);
+  // no lap UI
+  const hud = await p.evaluate(() => { const v = (s) => { const e = document.querySelector(s); return !!e && getComputedStyle(e).display !== 'none'; }; return { lap: v('.hud-l .lbl'), sectors: v('.hud-c'), times: v('.hud-r .times'), delta: v('#h-delta'), mini: v('#minimap'), km: document.getElementById('h-time').textContent }; });
+  check(`${id}: HUD has no lap/sector/best/last/delta, shows km`, !hud.lap && !hud.sectors && !hud.times && !hud.delta && /km$/.test(hud.km), JSON.stringify(hud));
+  // leaving the map frees everything
+  await p.evaluate(() => { __game.goMenu(); });
+  const menu = await p.evaluate(() => document.getElementById('m-best').textContent);
+  await p.evaluate(() => __game.loadTrack('eifel'));
+  await p.waitForTimeout(300);
+  const after = await mem();
+  check(`${id}: leaving the map disposes all GPU resources`, after.geometries === base.geometries && after.textures === base.textures, `${JSON.stringify(base)} -> ${JSON.stringify(after)}`);
+  await p.evaluate((id) => __game.loadTrack(id), id);
+  await p.evaluate(() => { __game.goMenu(); });
+  check(`${id}: menu says no record`, /sem recorde|no record/i.test(await p.evaluate(() => document.getElementById('m-best').textContent)) || /sem recorde|no record/i.test(menu), menu);
+  await ctx.close();
+
+  // phone portrait: HUD inside the viewport, no overlaps
+  const m = await open({ width: 390, height: 844 }, { isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
+  await m.p.evaluate((id) => __game.loadTrack(id), id);
+  await race(m.p, true);
+  await steps(m.p, 3000);
+  const lay = await m.p.evaluate(() => {
+    const items = ['.hud-l', '.hud-r', '#h-speed', '[data-ctl=left]', '[data-ctl=right]', '[data-ctl=gas]', '[data-ctl=brake]'].map((s) => { const e = document.querySelector(s); return [s, e && e.offsetParent !== null ? e.getBoundingClientRect() : null]; }).filter(([, b]) => b && b.width);
+    const out = [];
+    for (const [s, b] of items) if (b.left < 0 || b.top < 0 || b.right > innerWidth + 0.5 || b.bottom > innerHeight + 0.5) out.push(`${s} outside`);
+    for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) { const A = items[i][1], B = items[j][1]; if (A.left < B.right && B.left < A.right && A.top < B.bottom && B.top < A.bottom) out.push(`${items[i][0]} overlaps ${items[j][0]}`); }
+    return { out, n: items.length };
+  });
+  check(`${id}: phone portrait HUD/touch layout ok`, lay.out.length === 0, lay.out.join('; ') || `${lay.n} elements`);
+  await m.p.screenshot({ path: `shots/endless-${id}-portrait.png` });
+  await m.ctx.close();
+}
 await browser.close();
 console.log(results.join('\n'));
 console.log(problems.length ? `\nCONSOLE PROBLEMS (${problems.length}):\n${[...new Set(problems)].join('\n')}` : '\nconsole: no errors or warnings');

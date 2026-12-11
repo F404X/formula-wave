@@ -9,10 +9,19 @@ export const GEARBOXES = {
   f1: [2.95, 2.3, 1.9, 1.62, 1.42, 1.27, 1.15, 1.05],
   dct7: [3.13, 2.18, 1.69, 1.36, 1.13, 0.95, 0.8],
   m6: [3.82, 2.2, 1.52, 1.22, 1.0, 0.82],
+  m5: [3.42, 2.0, 1.4, 1.0, 0.78],            // classic 5-speed
+  m4: [2.52, 1.88, 1.46, 1.0],                // 60s 4-speed, big gaps between gears
+  seq6: [2.92, 2.05, 1.58, 1.28, 1.08, 0.93], // sequential dog box, quickshift
+  dct8: [3.8, 2.4, 1.72, 1.34, 1.08, 0.9, 0.75, 0.62],
+  amt7: [3.91, 2.44, 1.81, 1.46, 1.19, 0.97, 0.84], // single-clutch robotised: slow, jerky shifts
+  at8: [4.7, 3.14, 2.11, 1.67, 1.29, 1.0, 0.84, 0.67], // torque-converter automatic
 };
 // shift = torque interruption s (paddle boxes cut ignition with the throttle open, a manual lifts),
 // sync = clutch/dog resync time constant s, clutch = launch engagement ramp s
-const SHIFT = { f1: { shift: 0.03, sync: 0.02, clutch: 0.35 }, dct7: { shift: 0.06, sync: 0.04, clutch: 0.5 }, m6: { shift: 0.22, sync: 0.09, clutch: 0.7, lift: true } };
+const SHIFT = { f1: { shift: 0.03, sync: 0.02, clutch: 0.35 }, dct7: { shift: 0.06, sync: 0.04, clutch: 0.5 }, m6: { shift: 0.22, sync: 0.09, clutch: 0.7, lift: true },
+  m5: { shift: 0.25, sync: 0.1, clutch: 0.7, lift: true }, m4: { shift: 0.3, sync: 0.12, clutch: 0.8, lift: true },
+  seq6: { shift: 0.035, sync: 0.02, clutch: 0.4 }, dct8: { shift: 0.045, sync: 0.03, clutch: 0.45 },
+  amt7: { shift: 0.11, sync: 0.05, clutch: 0.5 }, at8: { shift: 0.1, sync: 0.06, clutch: 0.45 } };
 const LOCK_TAU = 0.03; // driveline compliance when locked
 const SLIP_PROTECT = 1.5; // s of stalled clutch slip before the ECU pulls torque (wall push)
 

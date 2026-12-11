@@ -1,7 +1,7 @@
 // DEV ONLY: loaded only with ?debug. Overlay, autopilot (T), time warp (+/-), test hooks.
 // ?debug&auto     -> autopilot on
 // ?debug&bench    -> runs every car for 2 laps at high warp, results in window.__bench and console
-import { createAutopilot } from './autopilot.js';
+import { createAutopilot, createEndlessPilot } from './autopilot.js';
 import { fmtTime } from './timing.js';
 
 export function attach(g) {
@@ -12,7 +12,8 @@ export function attach(g) {
   document.body.appendChild(box);
   const laps = [];
 
-  const setAuto = (on) => { g.debug.autopilot = on ? createAutopilot(g.track, g.carDef.stats) : null; };
+  // endless maps get a follower that reads the road ahead on the fly; cap = max speed in m/s (tests)
+  const setAuto = (on, cap) => { g.debug.autopilot = on ? (g.track.endless ? createEndlessPilot(g.track, g.carDef.stats, cap) : createAutopilot(g.track, g.carDef.stats)) : null; };
   g.setAuto = setAuto;
   g.debug.onLap = (e) => { laps.push(`${g.carDef.name} ${fmtTime(e.time)}${e.valid ? '' : ' (inv)'}`); console.log('[lap]', g.carDef.id, e.time.toFixed(3), e.valid); };
 

@@ -11,7 +11,7 @@ function write(key, value) {
 
 const DEFAULTS = {
   lang: 'pt',
-  quality: 'medium', ghost: false, gyro: false, gyroInvert: false, gyroSens: 'medium', steerCtl: 'buttons', muted: false,
+  quality: 'medium', ghost: false, gyro: false, gyroInvert: false, gyroSens: 'medium', steerCtl: 'buttons', touchSize: 'm', touchTheme: 'classic', muted: false,
   car: 'falcao', track: 'eifel', trail: 'none', colors: {}, tod: 'afternoon',
 };
 

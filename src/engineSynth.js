@@ -55,6 +55,51 @@ export const ENGINES = {
   v6t: { cyl: 6, fire: even(6), bank: alt(6), idle: 4000, redline: 15000, limiter: 15200, launch: 10000,
     peak: 0.7, rev: 40000, fall: 28000, man: 0.09, turbo: 1,
     header: [0.5, 0.5], tail: 0.8, refl: -0.55, pulse: 0.55, muffler: 3200, noise: 0.25, lope: 0.02, drive: 0.8, gain: 1.07 },
+
+  // ---- road sports cars, second batch. Extras (all optional):
+  // turbo = whistle level, whis = [Hz idle, Hz span] of the whistle; flut = lift-off blow-off level,
+  // chat = compressor-surge flutter rate in Hz (0 = single blow-off valve whoosh);
+  // sc = supercharger whine level, scr = whine Hz per crank rev/s (rotor lobes x belt ratio); pop = overrun/limiter crackle x.
+  // inline-5 turbo (2.5 TFSI-like), order 1-2-4-5-3 = even 144°; unequal primaries -> the 5-cyl warble
+  i5t: { cyl: 5, fire: even(5), bank: [0, 0, 1, 1, 0], idle: 850, redline: 7000, limiter: 7200, launch: 4200,
+    peak: 0.55, rev: 11000, fall: 6500, man: 0.12, turbo: 1, whis: [1400, 3000], flut: 0.8, chat: 0, pop: 1.6,
+    header: [0.6, 0.92], tail: 2.0, refl: -0.6, pulse: 0.55, muffler: 2700, noise: 0.2, lope: 0.05, drive: 0.9, gain: 2.14 },
+  // bike-derived 3-cyl, 1-2-3 at even 240°: slow thump at low rpm, rasp at the top
+  i3: { cyl: 3, fire: even(3), bank: [0, 0, 0], idle: 1300, redline: 10000, limiter: 10200, launch: 6000,
+    peak: 0.72, rev: 26000, fall: 13000, man: 0.05, pop: 1.8,
+    header: [0.5, 0.5], tail: 1.1, refl: -0.55, pulse: 0.5, muffler: 4200, noise: 0.3, lope: 0.06, drive: 1.0, gain: 2.67 },
+  // cross-plane small-block V8 roadster with side exits: short pipes, raw crackle
+  v8cl: { cyl: 8, fire: even(8), bank: [0, 1, 1, 0, 1, 0, 0, 1], idle: 850, redline: 6500, limiter: 6700, launch: 3600,
+    peak: 0.55, rev: 12000, fall: 6500, man: 0.08, pop: 1.8,
+    header: [0.45, 0.8], tail: 0.7, refl: -0.6, pulse: 0.55, muffler: 3600, noise: 0.3, lope: 0.12, drive: 1.1, gain: 1.76 },
+  // inline-6 twin turbo, 1-5-3-6-2-4: laggy (man), slow to drop revs, whistle + chattering flutter on lift
+  i6t: { cyl: 6, fire: even(6), bank: [0, 0, 0, 1, 1, 1], idle: 850, redline: 7600, limiter: 7800, launch: 4800,
+    peak: 0.62, rev: 12500, fall: 6200, man: 0.16, turbo: 1.4, whis: [1500, 3000], flut: 1, chat: 11, pop: 2,
+    header: [0.75, 0.75], tail: 2.6, refl: -0.6, pulse: 0.6, muffler: 2400, noise: 0.22, lope: 0.05, drive: 0.9, gain: 2.54 },
+  // big-block 7.0 cross-plane V8, long-duration cam: heavy lope at idle, low and wide
+  v8bb: { cyl: 8, fire: even(8), bank: [0, 1, 1, 0, 1, 0, 0, 1], idle: 700, redline: 6200, limiter: 6400, launch: 3000,
+    peak: 0.45, rev: 7500, fall: 4500, man: 0.16, pop: 1.2,
+    header: [0.9, 1.3], tail: 2.8, refl: -0.55, pulse: 0.65, muffler: 1500, noise: 0.25, lope: 0.38, drive: 1.2, gain: 2.02 },
+  // flat-six (boxer), 1-6-2-4-3-5: banks alternate, even 120°, short pipes, mechanical air-cooled clatter
+  f6: { cyl: 6, fire: even(6), bank: alt(6), idle: 850, redline: 8400, limiter: 8600, launch: 4600,
+    peak: 0.72, rev: 15000, fall: 8500, man: 0.07, pop: 1.3,
+    header: [0.5, 0.5], tail: 1.4, refl: -0.58, pulse: 0.5, muffler: 3600, noise: 0.32, lope: 0.04, drive: 0.9, gain: 1.39 },
+  // supercharged 6.2 cross-plane V8: instant response, whine on top, loud burble
+  v8sc: { cyl: 8, fire: even(8), bank: [0, 1, 1, 0, 1, 0, 0, 1], idle: 700, redline: 6200, limiter: 6400, launch: 3800,
+    peak: 0.5, rev: 9500, fall: 5200, man: 0.11, sc: 0.1, scr: 20, pop: 1.4,
+    header: [0.7, 1.1], tail: 2.4, refl: -0.56, pulse: 0.6, muffler: 2100, noise: 0.2, lope: 0.1, drive: 1.0, gain: 1.28 },
+  // 120° V6 twin-turbo hybrid, mid-engine: even, high-pitched, quick spool + chatter
+  v6tt: { cyl: 6, fire: even(6), bank: alt(6), idle: 900, redline: 8500, limiter: 8700, launch: 5000,
+    peak: 0.62, rev: 17000, fall: 9500, man: 0.09, turbo: 1, whis: [1700, 3300], flut: 0.8, chat: 9, pop: 1.2,
+    header: [0.5, 0.56], tail: 1.2, refl: -0.55, pulse: 0.55, muffler: 3500, noise: 0.22, lope: 0.03, drive: 0.9, gain: 1.46 },
+  // 90° V10 (5.2), 1-6-5-10-2-7-3-8-4-9: even 72° howl
+  v10: { cyl: 10, fire: even(10), bank: alt(10), idle: 950, redline: 8700, limiter: 8900, launch: 4800,
+    peak: 0.72, rev: 17000, fall: 9500, man: 0.07, pop: 1.3,
+    header: [0.55, 0.55], tail: 1.3, refl: -0.55, pulse: 0.52, muffler: 3800, noise: 0.2, lope: 0.02, drive: 0.85, gain: 0.93 },
+  // 6.5 V12 hypercar, even 60°, short pipes and light flywheel: shrill, very quick revs
+  v12h: { cyl: 12, fire: even(12), bank: alt(12), idle: 1000, redline: 9200, limiter: 9400, launch: 5200,
+    peak: 0.78, rev: 20000, fall: 11000, man: 0.06, pop: 1,
+    header: [0.48, 0.48], tail: 1.0, refl: -0.5, pulse: 0.5, muffler: 4300, noise: 0.2, lope: 0.02, drive: 0.85, gain: 1.04 },
 };
 
 export class EngineSynth {
@@ -63,6 +108,7 @@ export class EngineSynth {
     this.rpmT = 900; this.loadT = 0; this.cut = false; // targets from the game
     this.rpm = 900; this.load = 0; this.vol = 1; this.volT = 0;
     this.phase = 0; this.seed = 12345; this.boost = 0; this.whistle = 0;
+    this.flut = 0; this.bpk = 0; this.fatt = 0; this.fph = 0; this.fnz = 0; this.scp = 0; // lift-off flutter, supercharger phase
     this.pulses = new Float32Array(64 * 4); this.np = 0; // [bank, t, dur, amp]
     const maxDelay = Math.ceil(sampleRate * 0.03);
     this.hdr = [new Float32Array(maxDelay), new Float32Array(maxDelay)]; this.hi = [0, 0]; this.hlp = [0, 0];
@@ -77,6 +123,7 @@ export class EngineSynth {
     this.p = p; this.next = null;
     this.hdr[0].fill(0); this.hdr[1].fill(0); this.tl.fill(0); this.np = 0;
     this.hlp = [0, 0]; this.tlp = 0; this.m1 = this.m2 = this.l1 = this.dcx = this.dcy = 0;
+    this.boost = this.whistle = this.flut = this.bpk = this.fatt = this.fph = this.fnz = this.scp = 0;
     const d = (L) => Math.max(2, Math.min(this.hdr[0].length - 1, Math.round(((2 * L) / C_EXHAUST) * this.sr)));
     this.hd = [d(p.header[0]), d(p.header[1])];
     this.td = d(p.tail);
@@ -97,7 +144,7 @@ export class EngineSynth {
 
   render(out) {
     if (this.next && this.sw <= 0) this.applyProfile(this.next);
-    const p = this.p, n = out.length, sr = this.sr, fire = p.fire, swK = 1 / (0.008 * sr);
+    const p = this.p, n = out.length, sr = this.sr, fire = p.fire, swK = 1 / (0.008 * sr), pop = p.pop || 1;
     const kS = 1 - Math.exp(-1 / (0.012 * sr)); // ~12 ms parameter smoothing
     const mufA = 1 - Math.exp((-2 * Math.PI * p.muffler) / sr), lisA = 1 - Math.exp((-2 * Math.PI * 5000) / sr), kEnv = 1 - Math.exp(-1 / (0.15 * sr));
     for (let s = 0; s < n; s++) {
@@ -118,13 +165,13 @@ export class EngineSynth {
         if ((!wrapped && prev < a && this.phase >= a) || (wrapped && (a > prev || a <= this.phase))) {
           const rpmF = this.rpm / p.redline, flow = Math.pow(Math.max(0.1, rpmF), 0.75);
           // limiter / shift cut: unburnt charge lights in the hot pipe now and then
-          if (this.cut) { if (this.rand() < 0.15) this.trigger(p.bank[c], (0.5 + 0.4 * this.rand()) * flow, dps, true); continue; }
+          if (this.cut) { if (this.rand() < Math.min(0.6, 0.15 * pop)) this.trigger(p.bank[c], (0.5 + 0.4 * this.rand()) * flow, dps, true); continue; }
           // combustion variability (cam overlap makes idle lumpy)
           const varA = 1 + (this.rand() - 0.5) * 2 * (p.lope * (1.4 - rpmF) + 0.03);
           // blowdown pressure ~ manifold filling; exhaust flow (and SPL) grows with rpm
           const amp = (0.1 + 0.9 * Math.pow(this.load, 1.6)) * flow * varA;
           // overrun: unburnt fuel pops in the pipe after a lift at high rpm, ~10/s fading as the pipe cools
-          if (this.load < 0.05 && rpmF > 0.45 && this.rand() * this.rpm * p.cyl < 1200 * Math.exp(-this.lift / 0.8)) { this.trigger(p.bank[c], (0.6 + 0.4 * this.rand()) * flow, dps, true); continue; }
+          if (this.load < 0.05 && rpmF > 0.45 && this.rand() * this.rpm * p.cyl < 1200 * pop * Math.exp(-this.lift / 0.8)) { this.trigger(p.bank[c], (0.6 + 0.4 * this.rand()) * flow, dps, true); continue; }
           this.trigger(p.bank[c], amp, dps, false);
         }
       }
@@ -175,9 +222,28 @@ export class EngineSynth {
       // turbo: boost spools with load*rpm, whistle pitch follows shaft speed
       if (p.turbo) {
         this.boost += (this.load * Math.min(1, this.rpm / p.redline + 0.2) - this.boost) * 0.00008 * (this.load > this.boost ? 1 : 3);
-        this.whistle += (2 * Math.PI * (1500 + 4000 * this.boost)) / sr;
+        const wh = p.whis || [1500, 4000];
+        this.whistle += (2 * Math.PI * (wh[0] + wh[1] * this.boost)) / sr;
         if (this.whistle > 6.2832) this.whistle -= 6.2832;
-        o += Math.sin(this.whistle) * this.boost * 0.03;
+        o += Math.sin(this.whistle) * this.boost * 0.03 * p.turbo;
+        // lift-off with boost: blow-off valve whoosh, or compressor-surge flutter (chat Hz) as it decays.
+        // Not on ignition cuts (limiter / paddle shifts keep the throttle open).
+        if (p.flut) {
+          this.bpk = Math.max(this.boost, this.bpk * 0.99998); // recent boost peak (the boost itself decays as fast as the throttle)
+          if (this.load < 0.3 && this.boost > 0.2 && this.boost > this.load * 1.2 && this.bpk > 0.5 && !this.cut && this.flut < 0.02) { this.flut = this.bpk * p.flut; this.fatt = 0; this.fph = 0; }
+          if (this.flut > 0.0005) {
+            this.flut *= p.chat ? 0.99991 : 0.9998; this.fatt += (1 - this.fatt) * 0.01;
+            const w = this.rand() - 0.5; this.fnz += (w - this.fnz) * 0.3;
+            let g = 1;
+            if (p.chat) { this.fph += (2 * Math.PI * p.chat * (0.5 + this.flut)) / sr; g = Math.max(0, Math.sin(this.fph)); g *= g; }
+            o += (w - this.fnz) * g * this.flut * this.fatt * 0.45; // high-passed noise burst
+          }
+        }
+      }
+      // supercharger: whine locked to crank speed (rotor lobes x belt ratio), swells with throttle
+      if (p.sc) {
+        this.scp += (2 * Math.PI * (this.rpm / 60) * p.scr) / sr; if (this.scp > 6.2832) this.scp -= 6.2832;
+        o += (Math.sin(this.scp) + 0.4 * Math.sin(2 * this.scp + 0.7) + 0.15 * Math.sin(3 * this.scp)) * p.sc * (0.12 + 0.88 * this.load) * Math.min(1, this.rpm / p.redline + 0.2);
       }
       // listener: camera behind the car, a few meters away -> air/mic roll-off of the harsh top end
       this.l1 += (o - this.l1) * lisA;

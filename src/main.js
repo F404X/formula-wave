@@ -15,6 +15,8 @@ import { createAudio } from './audio.js';
 import { createDrivetrain } from './drivetrain.js';
 import { createInput } from './input.js';
 import { createGauges } from './gauges.js';
+import { createMinimap } from './minimap.js';
+import { buildEndlessMap, createEndlessTimer, endlessTod } from './endlessMaps.js';
 import { createGarage } from './garage.js';
 import { createTimeOfDay, TODS } from './timeOfDay.js';
 import { settings, saveSettings, loadBest, saveBest, loadGhost, saveGhost } from './storage.js';
@@ -22,6 +24,7 @@ import { t, tl, setLang, applyI18n } from './i18n.js';
 
 const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug');
+const SEED = params.has('seed') ? +params.get('seed') >>> 0 : undefined; // endless maps: a fixed seed gives the same road every run
 const TOUCH = params.has('touch') || matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 const $ = (id) => document.getElementById(id);
 document.body.classList.toggle('touch', TOUCH);
@@ -47,6 +50,7 @@ const audio = createAudio();
 const drive = createDrivetrain();
 const input = createInput({ onRestart: () => restart(), onPause: () => togglePause(), touchRoot: $('touch') });
 const gauges = createGauges($('g-spd'), $('g-rpm'));
+const minimap = createMinimap($('minimap'));
 
 // ---------- game state ----------
 const car = createCarState();
@@ -63,12 +67,17 @@ function loadTrack(id) {
   trackDef = TRACKS.find((d) => d.id === id) || TRACKS[0];
   settings.track = trackDef.id;
   if (world) { world.dispose(); decor.dispose(); particles.dispose(); }
-  track = buildTrack(trackDef);
-  world = buildWorld(track, TOUCH);
-  decor = buildDecor(track, world.scene, TOUCH);
+  const endless = trackDef.endless ? buildEndlessMap(trackDef, { car, seed: SEED }) : null; // infinite road, streamed chunks (endless.js)
+  track = endless ? endless.track : buildTrack(trackDef);
+  world = endless ? endless.world : buildWorld(track, TOUCH);
+  decor = endless ? endless.decor : buildDecor(track, world.scene, TOUCH);
+  const look = endless ? endlessTod(trackDef) : null;
+  tod.force(look?.force, look?.over); // Night City is always night, Forest gets mist; other maps follow the user's time of day
+  document.body.classList.toggle('endless', !!endless);
   tod.attach(world.scene);
   particles = createParticles(world.scene, TOUCH ? PARTICLES.MOBILE : PARTICLES.DESKTOP, PARTICLES.TRAIL_SCALE);
-  timer = createTimer(track);
+  timer = endless ? createEndlessTimer() : createTimer(track);
+  if (!endless) minimap.setTrack(track);
   shadow = new THREE.Mesh(shadowGeo, shadowMat);
   shadow.scale.set(1.25, 1, 2.7);
   world.scene.add(shadow);
@@ -97,6 +106,7 @@ function selectCar(id) {
 
 function loadRecords() {
   if (!carDef || !track) return;
+  if (trackDef.endless) { best = { time: null, sectors: null, splits: null, bestSectors: [null, null, null] }; ghostData = null; return; } // no records on endless maps
   best = loadBest(trackDef.id, carDef.id) || { time: null, sectors: null, splits: null, bestSectors: [null, null, null] };
   ghostData = loadGhost(trackDef.id, carDef.id);
 }
@@ -104,6 +114,7 @@ function loadRecords() {
 // ---------- race flow ----------
 function startRace() {
   hideScreens(); audio.pause(false); drive.reset();
+  track.reset?.(SEED); // endless maps: a brand new road from the start
   placeOnTrack(car, track, TRACK.GRID_OFFSET);
   timer.reset(); particles.clear(); input.reset(); input.calibrate(); // current phone tilt = straight ahead
   ghostRec.length = 0; stepCount = 0; acc = 0; pendingHit = 0;
@@ -183,10 +194,16 @@ const hudCache = {};
 const setText = (id, s) => { if (hudCache[id] !== s) { hudCache[id] = s; $(id).textContent = s; } };
 
 function updateHud(now) {
+  if (track.endless) { // no lap/time/sectors: just the distance driven
+    setText('h-time', `${(track.distance(car) / 1000).toFixed(2)} km`);
+    gauges.update(car.speed * 3.6, drive.rpm, car.vf < -0.5 ? 'R' : drive.gear, now);
+    return;
+  }
   setText('h-lap', String(timer.lap));
   setText('h-time', fmtTime(timer.time));
   setText('h-best', fmtTime(best.time));
   setText('h-last', fmtTime(lastLap));
+  minimap.update(car);
   gauges.update(car.speed * 3.6, drive.rpm, car.vf < -0.5 ? 'R' : drive.gear, now);
   let d = '';
   const pos = (car.idx + car.loc.t) / SPLIT_EVERY, si = Math.floor(pos);
@@ -226,8 +243,8 @@ function updateGhost() {
 function effects(dt, inp) {
   const fx = Math.sin(car.yaw), fz = Math.cos(car.yaw), rx = -fz, rz = fx;
   const bx = car.x - fx * 1.5, bz = car.z - fz * 1.5;
-  if (car.onGrass && car.speed > 4) {
-    dustAcc += dt * (8 + car.speed * 0.8);
+  if ((car.onGrass || track.dirt) && car.speed > 4) { // dirt roads kick up (less) dust too
+    dustAcc += dt * (8 + car.speed * 0.8) * (car.onGrass ? 1 : 0.4);
     for (; dustAcc >= 1; dustAcc--) { const s = Math.random() < 0.5 ? 1 : -1; particles.dust(bx + rx * 0.86 * s, bz + rz * 0.86 * s, car.speed); }
   }
   let smoke = Math.max(0, car.slip - 3) * 2;
@@ -263,6 +280,7 @@ function resize() {
   chase.cam.aspect = w / h;
   chase.cam.updateProjectionMatrix();
   garage.resize(w, h);
+  minimap.resize();
 }
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', resize);
@@ -298,19 +316,27 @@ function frame(now) {
 const SCREENS = ['menu', 'options', 'pause', 'garage'];
 function hideScreens() { SCREENS.forEach((s) => $(s).classList.add('hidden')); }
 function show(name) { hideScreens(); $(name).classList.remove('hidden'); }
+function applyTouchUi() {
+  const b = document.body.classList;
+  $('touch').classList.toggle('gyro', settings.gyro);
+  b.toggle('joy', settings.steerCtl === 'stick');
+  for (const s of ['s', 'm', 'l']) b.toggle('ts-' + s, settings.touchSize === s);
+  for (const th of ['classic', 'neon', 'solid', 'ghost']) b.toggle('tt-' + th, settings.touchTheme === th);
+}
 function setMode(m) {
   mode = m;
   document.body.classList.toggle('in-garage', m === 'garage'); // vaporwave filter stays off in the garage
   const racing = m === 'race' || m === 'countdown' || m === 'paused';
   $('hud').classList.toggle('hidden', !racing);
   $('touch').classList.toggle('hidden', !(racing && TOUCH));
-  $('touch').classList.toggle('gyro', settings.gyro);
-  document.body.classList.toggle('joy', settings.steerCtl === 'stick');
+  applyTouchUi();
+  if (racing) minimap.resize(); // the canvas has no size while the HUD is hidden
   if (!racing) { hideCd(); $('toast').classList.add('hidden'); toastUntil = 0; }
 }
 
 function goMenu() {
   audio.pause(false);
+  track.reset?.(SEED);
   placeOnTrack(car, track, TRACK.GRID_OFFSET); particles.clear(); timer.reset();
   setMode('menu'); show('menu'); refreshMenu();
 }
@@ -319,10 +345,10 @@ function goOptions(from) { optionsReturn = from; show('options'); refreshOptions
 
 function refreshMenu() {
   applyI18n();
-  $('m-track').textContent = tl(trackDef.name);
+  $('m-track').textContent = tl(trackDef.name) + (trackDef.endless ? ' ∞' : '');
   $('m-trackprev').disabled = $('m-tracknext').disabled = TRACKS.length < 2;
   $('m-car').textContent = `${carDef.name} — ${tl(carDef.role)}`;
-  $('m-best').textContent = best.time != null ? `${t('bestTime')} ${fmtTime(best.time)}` : t('noTime');
+  $('m-best').textContent = trackDef.endless ? t('noRecordEndless') : best.time != null ? `${t('bestTime')} ${fmtTime(best.time)}` : t('noTime');
   $('m-hint').textContent = TOUCH ? t('hintTouch') : t('hintKeys');
 }
 
@@ -330,7 +356,7 @@ const TILT_RANGE = { high: 16, medium: 24, low: 34 }; // degrees of roll for ful
 function refreshOptions() {
   applyI18n();
   const seg = (id, v) => $(id).querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
-  seg('o-lang', settings.lang); seg('o-quality', settings.quality); seg('o-steer', settings.steerCtl); seg('o-gyrosens', settings.gyroSens); input.setTiltRange(TILT_RANGE[settings.gyroSens] || 24);
+  seg('o-lang', settings.lang); seg('o-quality', settings.quality); seg('o-steer', settings.steerCtl); seg('o-gyrosens', settings.gyroSens); seg('o-tsize', settings.touchSize); seg('o-ttheme', settings.touchTheme); applyTouchUi(); input.setTiltRange(TILT_RANGE[settings.gyroSens] || 24);
   const tog = (id, on) => { const b = $(id); b.classList.toggle('on', on); b.textContent = t(on ? 'on' : 'off'); };
   tog('o-ghost', settings.ghost); tog('o-sound', !settings.muted); tog('o-gyro', settings.gyro);
   tog('o-gyroinv', settings.gyroInvert); tog('o-fs', !!document.fullscreenElement);
@@ -379,7 +405,7 @@ function setMuted(m) { settings.muted = m; saveSettings(); audio.setMuted(m); re
 // ---------- bindings (registered once) ----------
 const on = (id, fn) => $(id).addEventListener('click', fn);
 on('m-play', startRace);
-on('m-garage', goGarage);
+on('m-garage', () => { garageFrom = null; goGarage(); });
 on('m-options', () => goOptions('menu'));
 on('m-trackprev', () => { const i = TRACKS.indexOf(trackDef); loadTrack(TRACKS[(i - 1 + TRACKS.length) % TRACKS.length].id); saveSettings(); refreshMenu(); });
 on('m-tracknext', () => { const i = TRACKS.indexOf(trackDef); loadTrack(TRACKS[(i + 1) % TRACKS.length].id); saveSettings(); refreshMenu(); });
@@ -387,12 +413,17 @@ on('o-back', () => (optionsReturn === 'pause' ? show('pause') : (show('menu'), r
 on('p-resume', resume);
 on('p-restart', startRace);
 on('p-options', () => goOptions('pause'));
-on('p-garage', () => { audio.pause(false); goGarage(); });
+// Garage opened from pause: colors/trail apply to the running lap. Only changing the car (other physics,
+// other records) ends it, so back/play return to the paused race when the car is the same.
+let garageFrom = null, carAtGarage = null;
+const sameCarFromPause = () => garageFrom === 'pause' && carDef.id === carAtGarage;
+const backToPause = () => { garageFrom = null; setMode('paused'); show('pause'); audio.pause(true); };
+on('p-garage', () => { garageFrom = 'pause'; carAtGarage = carDef.id; audio.pause(false); goGarage(); });
 on('p-menu', goMenu);
 on('g-prev', () => cycleCar(-1));
 on('g-next', () => cycleCar(1));
-on('g-back', goMenu);
-on('g-play', startRace);
+on('g-back', () => (sameCarFromPause() ? backToPause() : goMenu()));
+on('g-play', () => { if (sameCarFromPause()) { backToPause(); resume(); } else startRace(); });
 on('b-pause', togglePause);
 on('b-mute', () => setMuted(!settings.muted));
 on('o-ghost', () => { settings.ghost = !settings.ghost; saveSettings(); refreshOptions(); });
@@ -410,6 +441,8 @@ on('o-gyro', async () => {
 });
 $('o-gyrosens').addEventListener('click', (e) => { const v = e.target.dataset.v; if (v) { settings.gyroSens = v; saveSettings(); refreshOptions(); } });
 on('o-gyrocal', () => { input.calibrate(); $('o-msg').textContent = t('gyroCalDone'); });
+$('o-tsize').addEventListener('click', (e) => { const v = e.target.dataset.v; if (v) { settings.touchSize = v; saveSettings(); refreshOptions(); } });
+$('o-ttheme').addEventListener('click', (e) => { const v = e.target.dataset.v; if (v) { settings.touchTheme = v; saveSettings(); refreshOptions(); } });
 $('o-steer').addEventListener('click', (e) => { const v = e.target.dataset.v; if (v) { settings.steerCtl = v; saveSettings(); refreshOptions(); } });
 $('o-lang').addEventListener('click', (e) => { const v = e.target.dataset.v; if (v) { settings.lang = v; setLang(v); saveSettings(); refreshOptions(); } });
 $('o-quality').addEventListener('click', (e) => {
@@ -426,7 +459,7 @@ $('g-trails').addEventListener('click', (e) => {
   settings.trail = id; saveSettings(); garage.setTrail(id); refreshGarage();
 });
 window.addEventListener('keydown', (e) => {
-  if (e.code === 'Escape' && mode === 'garage') goMenu();
+  if (e.code === 'Escape' && mode === 'garage') $('g-back').click();
   else if (e.code === 'Escape' && !$('options').classList.contains('hidden')) $('o-back').click();
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden && (mode === 'race' || mode === 'countdown')) togglePause(); });

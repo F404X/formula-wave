@@ -240,4 +240,59 @@ export const TRACKS = [
     scenery: { trees: 0.4, treeKinds: ['round', 'bush'], grass: '#8aa64a' },
     decor: 'airfield',
   },
+  // ---------- short & fast sprint tracks (1.5-2.6 km, `short: true` relaxes the trackcheck length window) ----------
+  {
+    id: 'sakuramini', // small Japanese touge: one switchback ladder up a valley, torii, cherry trees
+    name: { pt: 'Sakura Mini-Tōge', en: 'Sakura Mini Tōge' },
+    short: true,
+    scale: 1,
+    points: path([
+      [130], [45, -90], [130], [25, 180], [130], [25, -180], [130], [45, -90],
+      [220], [60, -90], [200], [60, -90], [130],
+    ]),
+    stands: [[0.0, 0.05, 1], [0.96, 1.0, 1]],
+    scenery: { trees: 1.4, treeKinds: ['sakura', 'pine', 'sakura'], grass: '#5d9a45', crowd: 0.4, buildings: false },
+    decor: 'sakura',
+  },
+  {
+    id: 'relampago', // fast tri-oval style: flat-out sweepers and two quick chicanes
+    name: { pt: 'Circuito Relâmpago', en: 'Lightning Circuit' },
+    short: true,
+    scale: 1,
+    points: path([
+      [210], [160, -90], [60], [40, 45], [25], [40, -45], [60], [160, -90],
+      [420], [160, -90], [60], [100, -40], [60], [100, 40], [60], [160, -90], [210],
+    ]),
+    stands: [[0.0, 0.06, 1], [0.96, 1.0, 1], [0.3, 0.34, -1], [0.7, 0.74, 1]],
+    scenery: { trees: 0.8, grass: '#58a040', crowd: 1.3 },
+  },
+  {
+    id: 'dunas', // desert sprint: long drag, quick esses through the dunes
+    name: { pt: 'Sprint das Dunas', en: 'Dune Sprint' },
+    short: true,
+    scale: 1,
+    points: path([
+      [350], [55, -180],
+      [100], [90, 30], [30], [90, -30], [100], [90, -30], [30], [90, 30], [100],
+      [55, -180], [350],
+    ]),
+    stands: [[0.0, 0.06, 1], [0.95, 1.0, 1]],
+    scenery: { trees: 0.15, treeKinds: ['bush'], grass: '#c9a86a', ground: '#d2b27a', crowd: 0.6 },
+    decor: 'desert',
+  },
+  {
+    id: 'neonpark', // compact city-park loop: wide corners, a quick S, big crowd
+    name: { pt: 'Parque Neon', en: 'Neon Park' },
+    short: true,
+    scale: 1,
+    points: path([
+      [160], [75, 90], [130], [45, -55], [40], [45, 55], [130], [75, 90],
+      [320], [75, 90], [130], [45, 55], [40], [45, -55], [130], [75, 90], [160],
+    ]),
+    stands: [[0.0, 0.07, 1], [0.95, 1.0, 1], [0.4, 0.45, -1]],
+    scenery: { trees: 0.7, treeKinds: ['round', 'poplar'], grass: '#4f9a40', crowd: 1.6 },
+  },
+  // ---------- endless free-roam maps: no laps / timing / records, road generated as you drive (endless.js) ----------
+  { id: 'forest', endless: true, kind: 'forest', name: { pt: 'Floresta Serena', en: 'Serene Forest' } },
+  { id: 'city', endless: true, kind: 'city', name: { pt: 'Cidade Noturna', en: 'Night City' } },
 ];

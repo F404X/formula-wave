@@ -9,7 +9,7 @@ const dir = process.argv[2] || 'shots';
 mkdirSync(dir, { recursive: true });
 let bad = 0;
 const cards = [];
-for (const def of TRACKS) {
+for (const def of TRACKS.filter((d) => !d.endless)) { // endless maps have no closed loop to check
   const tr = buildTrack(def);
   const warn = [];
   let minR = Infinity, minRi = 0;
@@ -32,7 +32,8 @@ for (const def of TRACKS) {
   if (startK > TRACK.KERB_CURVATURE) warn.push('start line not on a straight');
   if (st && (st[0] < 0.4 || st[1] > 2.5)) warn.push('turtle straights stretched a lot to close the loop (shape distorted)');
   if (def.points.minStraight < 5) warn.push('a turtle straight came out shorter than 5 m');
-  if (tr.length < 3000 || tr.length > 7500) warn.push('length out of 3-7.5 km');
+  const [lo, hi] = def.short ? [1400, 3200] : [3000, 7500];
+  if (tr.length < lo || tr.length > hi) warn.push(`length out of ${lo / 1000}-${hi / 1000} km`);
   for (const w of warn) console.log('  WARN: ' + w);
   bad += warn.length;
 

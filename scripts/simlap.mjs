@@ -9,7 +9,7 @@ import { createTimer, fmtTime } from '../src/timing.js';
 import { createAutopilot } from '../src/autopilot.js';
 
 const laps = +process.argv[2] || 2;
-for (const def of TRACKS) {
+for (const def of TRACKS.filter((d) => !d.endless)) {
   const track = buildTrack(def);
   console.log(`${def.id} ${track.length.toFixed(0)} m`);
   for (const car of CARS) {

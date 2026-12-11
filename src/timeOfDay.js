@@ -87,6 +87,7 @@ export function createTimeOfDay() {
   const spot = new THREE.SpotLight(0xfff0d0, 9, 80, 0.4, 0.6, 0);
   const v = new THREE.Vector3(), groundCol = new THREE.Color(), VAPOR_GROUND = new THREE.Color(0x1c0838), WHITE = new THREE.Color(1, 1, 1), VAPOR_TINT = new THREE.Color(0.9, 0.55, 1.25);
   const tinted = []; // vertex-colored world materials (track, scenery), tinted purple in vaporwave
+  let forced = null, over = null; // forced: a preset that overrides the user's choice on one map (endless Night City), over: per-map value overrides
   let scene = null, hemi = null, sun = null, ground = null, model = null, name = 'afternoon', lampsOn = false, realAcc = 0, gridTex = null;
 
   function mix(a, b, t) {
@@ -102,7 +103,8 @@ export function createTimeOfDay() {
     mix(P[a], P[b], (h - h0) / (h1 - h0));
   }
   function apply() {
-    if (name === 'real') realTime(); else mix(P[name], P[name], 0);
+    if (forced) mix(P[forced], P[forced], 0); else if (name === 'real') realTime(); else mix(P[name], P[name], 0);
+    if (over) for (const key in over) { if (COLS.includes(key)) S[key].set(over[key]); else S[key] = over[key]; }
     U.diskR.value = S.diskR * D2R; U.glow.value = S.glow; U.stars.value = S.stars; U.vapor.value = S.vapor;
     setDir(U.sunDir.value, S.az, S.diskEl);
     lampsOn = S.lamps > 0.5;
@@ -126,6 +128,8 @@ export function createTimeOfDay() {
 
   return {
     set(n) { name = TODS.includes(n) ? n : 'afternoon'; realAcc = 0; apply(); return name; },
+    // map-specific look: call BEFORE attach(); force(null) restores the user setting. preset = a TODS name (or null), values = { fogN, fogF, hor, ... }
+    force(preset, values) { forced = TODS.includes(preset) ? preset : null; over = values || null; },
     // call right after buildWorld: takes over the scene's sky/fog/lights
     attach(s) {
       scene = s; hemi = sun = ground = null; tinted.length = 0;
