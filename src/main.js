@@ -8,7 +8,10 @@ import { createCarState, placeOnTrack, stepCar } from './physics.js';
 import { createTimer, fmtTime, SPLIT_EVERY } from './timing.js';
 import { buildWorld } from './scene.js';
 import { buildDecor } from './trackDecor.js';
-import { buildCarModel } from './carModel.js';
+import { buildCarModel, buildCarModelUltra, setUltraEnv } from './carModel.js';
+import { createPost } from './post.js';
+import { createMenuUi, hydrateIcons, icon, buildCarStrip, carThumb, carThumbCss } from './ui.js';
+import { MODES, tracksOf, trackOutline, DRIFT_SESSIONS, modeOfTrack } from './modes.js';
 import { createChaseCamera } from './camera.js';
 import { createParticles, TRAILS } from './particles.js';
 import { createAudio } from './audio.js';
@@ -34,7 +37,10 @@ setLang(settings.lang);
 const canvas = $('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 renderer.setPixelRatio(1);
-let baseScale = RENDER.QUALITY[settings.quality] || RENDER.QUALITY.medium;
+const ultra = () => settings.quality === 'ultra';
+// internal resolution; with Ultra + antialiasing the image is smoothed instead of pixelated, so render a bit sharper
+const qualityScale = () => Math.min(1, (RENDER.QUALITY[settings.quality] || RENDER.QUALITY.medium) * (ultra() && settings.aa ? RENDER.AA_BOOST : 1));
+let baseScale = qualityScale();
 let scale = baseScale;
 
 const carMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
@@ -44,6 +50,7 @@ const shadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: tr
 
 const chase = createChaseCamera();
 const tod = createTimeOfDay();
+const post = createPost(renderer, { mobile: TOUCH, tod });
 settings.tod = tod.set(settings.tod);
 const garage = createGarage(carMat);
 const audio = createAudio();
@@ -92,12 +99,12 @@ function selectCar(id) {
   settings.car = carDef.id;
   const [c1, c2] = carColors(carDef.id);
   carModel?.dispose(); ghostModel?.dispose();
-  carModel = buildCarModel(carDef, c1, c2, carMat);
+  carModel = ultra() ? buildCarModelUltra(carDef, c1, c2) : buildCarModel(carDef, c1, c2, carMat);
   tod.setCar(carModel);
   ghostModel = buildCarModel(carDef, c1, c2, ghostMat);
   ghostModel.group.visible = false;
   world.scene.add(carModel.group, ghostModel.group);
-  garage.setCar(carDef, c1, c2);
+  garage.setCar(carDef, c1, c2, ultra());
   drive.setCar(carDef);
   gauges.setCar(carDef.stats.vmax * 3.6, drive.eng);
   audio.setEngine(carDef.engine);
@@ -223,6 +230,7 @@ function syncCar() {
   const wa = -car.steer * 0.4;
   carModel.wheels[0].rotation.y = carModel.wheels[1].rotation.y = wa;
   shadow.position.set(car.x, 0.13, car.z);
+  shadow.visible = !post.ultra; // Ultra has real shadows
   shadow.rotation.y = car.yaw;
 }
 
@@ -268,7 +276,7 @@ function perf(dt) {
   fpsFrames++; fpsTime += dt;
   if (fpsTime < 1) return;
   fps = fpsFrames / fpsTime; fpsFrames = 0; fpsTime = 0;
-  if (document.hidden || mode === 'paused') return;
+  if (document.hidden || mode === 'paused' || params.has('fixedres')) return; // ?fixedres: no adaptive resolution (screenshots)
   if (fps < RENDER.FPS_DROP && scale > RENDER.MIN_SCALE) { scale = Math.max(RENDER.MIN_SCALE, scale * 0.85); goodSecs = 0; resize(); }
   else if (fps > RENDER.FPS_RAISE && scale < baseScale) { if (++goodSecs >= 4) { scale = Math.min(baseScale, scale / 0.85); goodSecs = 0; resize(); } }
   else goodSecs = 0;
@@ -276,7 +284,9 @@ function perf(dt) {
 
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
-  renderer.setSize(Math.max(1, Math.floor(w * scale)), Math.max(1, Math.floor(h * scale)), false);
+  const rw = Math.max(1, Math.floor(w * scale)), rh = Math.max(1, Math.floor(h * scale));
+  renderer.setSize(rw, rh, false);
+  post.resize(rw, rh);
   chase.cam.aspect = w / h;
   chase.cam.updateProjectionMatrix();
   garage.resize(w, h);
@@ -293,13 +303,14 @@ function frame(now) {
   const dt = Math.min((now - lastT) / 1000, RENDER.MAX_DT);
   lastT = now;
   perf(dt);
-  if (mode === 'garage') { garage.update(dt); renderer.render(garage.scene, garage.cam); return; }
+  if (mode === 'garage') { garage.update(dt); post.render(garage.scene, garage.cam, null, dt); return; }
   const inp = input.update();
   if (mode === 'race') {
     acc += dt * debug.warp;
     while (acc >= PHYS.STEP) { acc -= PHYS.STEP; debug.autopilot?.(car, inp); simStep(inp); }
   } else if (mode === 'countdown') tickCountdown(dt);
   syncCar();
+  carModel.spin?.(car.vf * dt);
   if (mode !== 'paused') { effects(dt, inp); particles.update(dt); decor.update(dt, chase.cam); }
   if (mode === 'menu') { menuT += dt; chase.orbit(car.x, car.z, menuT); }
   else if (mode !== 'paused') chase.update(car, carDef.stats.vmax, dt);
@@ -309,8 +320,21 @@ function frame(now) {
   if (mode !== 'paused') drive.update(car.vf, live ? Math.max(inp.throttle, car.vf < -0.5 ? inp.brake : 0) : 0, dt, mode === 'race', car.onGrass);
   audio.update(drive, live, car.slip, car.onGrass, car.speed);
   tod.update(dt, chase.cam, car);
-  renderer.render(world.scene, chase.cam);
+  post.render(world.scene, chase.cam, car, dt);
 }
+
+// ---------- menu selector (ui.js) ----------
+// Basic adapter over the existing track list; the mode/drift/open logic extends or replaces it.
+const menuApi = {
+  modes: MODES, tracksOf, trackOutline, DRIFT_SESSIONS,
+  get mode() { return settings.mode || modeOfTrack(trackDef.id); },
+  get track() { return trackDef.id; },
+  get driftSession() { return settings.driftSession || 't120'; },
+  selectMode(id) { settings.mode = id; const list = tracksOf(id); if (list.length && !list.some((d) => d.id === trackDef.id)) { loadTrack(list[0].id); } saveSettings(); refreshMenu(); },
+  selectTrack(id) { if (TRACKS.some((d) => d.id === id)) loadTrack(id); saveSettings(); refreshMenu(); },
+  selectDriftSession(id) { settings.driftSession = id; saveSettings(); refreshMenu(); },
+};
+const menuUi = createMenuUi(menuApi);
 
 // ---------- screens ----------
 const SCREENS = ['menu', 'options', 'pause', 'garage'];
@@ -345,8 +369,8 @@ function goOptions(from) { optionsReturn = from; show('options'); refreshOptions
 
 function refreshMenu() {
   applyI18n();
-  $('m-track').textContent = tl(trackDef.name) + (trackDef.endless ? ' ∞' : '');
-  $('m-trackprev').disabled = $('m-tracknext').disabled = TRACKS.length < 2;
+  menuUi.refresh(); // mode icons + track cards with thumbnails (ui.js)
+  $('m-carimg').style.backgroundImage = carThumbCss(carThumb(carDef, ...carColors(carDef.id)), ...carColors(carDef.id));
   $('m-car').textContent = `${carDef.name} — ${tl(carDef.role)}`;
   $('m-best').textContent = trackDef.endless ? t('noRecordEndless') : best.time != null ? `${t('bestTime')} ${fmtTime(best.time)}` : t('noTime');
   $('m-hint').textContent = TOUCH ? t('hintTouch') : t('hintKeys');
@@ -357,10 +381,12 @@ function refreshOptions() {
   applyI18n();
   const seg = (id, v) => $(id).querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
   seg('o-lang', settings.lang); seg('o-quality', settings.quality); seg('o-steer', settings.steerCtl); seg('o-gyrosens', settings.gyroSens); seg('o-tsize', settings.touchSize); seg('o-ttheme', settings.touchTheme); applyTouchUi(); input.setTiltRange(TILT_RANGE[settings.gyroSens] || 24);
-  const tog = (id, on) => { const b = $(id); b.classList.toggle('on', on); b.textContent = t(on ? 'on' : 'off'); };
+  const tog = (id, on) => { const b = $(id); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); const sm = b.querySelector('small'); if (sm) sm.textContent = t(on ? 'on' : 'off'); else b.textContent = t(on ? 'on' : 'off'); };
   tog('o-ghost', settings.ghost); tog('o-sound', !settings.muted); tog('o-gyro', settings.gyro);
   tog('o-gyroinv', settings.gyroInvert); tog('o-fs', !!document.fullscreenElement);
-  $('o-tod').textContent = t('tod_' + settings.tod);
+  seg('o-tod', settings.tod);
+  tog('o-aa', ultra() && settings.aa); $('o-aa').disabled = !ultra(); $('o-aarow').classList.toggle('disabled', !ultra());
+  $('o-aarow').title = ultra() ? '' : t('aaHint'); $('o-aa').querySelector('small').textContent = ultra() ? t(settings.aa ? 'on' : 'off') : t('aaHint');
   $('b-mute').classList.toggle('off', settings.muted);
 }
 
@@ -373,7 +399,8 @@ function refreshGarage() {
   const [c1, c2] = carColors(carDef.id);
   const sw = (id, cur) => { $(id).innerHTML = PALETTE.map((c) => `<button data-c="${c}" class="${c === cur ? 'on' : ''}" style="background:${c}" aria-label="${c}"></button>`).join(''); };
   sw('g-c1', c1); sw('g-c2', c2);
-  $('g-trails').innerHTML = TRAILS.map((id) => `<button data-t="${id}" class="${id === settings.trail ? 'on' : ''}">${t('trail_' + id)}</button>`).join('');
+  $('g-trails').innerHTML = TRAILS.map((id) => `<button data-t="${id}" class="${id === settings.trail ? 'on' : ''}" title="${t('trail_' + id)}" aria-label="${t('trail_' + id)}">${icon('trail_' + id)}<small>${t('trail_' + id)}</small></button>`).join('');
+  buildCarStrip($('g-cars'), CARS, carDef.id, carColors);
 }
 
 function cycleCar(dir) {
@@ -407,8 +434,7 @@ const on = (id, fn) => $(id).addEventListener('click', fn);
 on('m-play', startRace);
 on('m-garage', () => { garageFrom = null; goGarage(); });
 on('m-options', () => goOptions('menu'));
-on('m-trackprev', () => { const i = TRACKS.indexOf(trackDef); loadTrack(TRACKS[(i - 1 + TRACKS.length) % TRACKS.length].id); saveSettings(); refreshMenu(); });
-on('m-tracknext', () => { const i = TRACKS.indexOf(trackDef); loadTrack(TRACKS[(i + 1) % TRACKS.length].id); saveSettings(); refreshMenu(); });
+on('m-carcard', () => { garageFrom = null; goGarage(); });
 on('o-back', () => (optionsReturn === 'pause' ? show('pause') : (show('menu'), refreshMenu())));
 on('p-resume', resume);
 on('p-restart', startRace);
@@ -429,9 +455,9 @@ on('b-mute', () => setMuted(!settings.muted));
 on('o-ghost', () => { settings.ghost = !settings.ghost; saveSettings(); refreshOptions(); });
 on('o-sound', () => setMuted(!settings.muted));
 on('o-fs', () => setFullscreen(!document.fullscreenElement));
-const cycleTod = (dir) => { settings.tod = tod.set(TODS[(TODS.indexOf(settings.tod) + dir + TODS.length) % TODS.length]); saveSettings(); refreshOptions(); };
-on('o-todprev', () => cycleTod(-1));
-on('o-todnext', () => cycleTod(1));
+$('o-tod').addEventListener('click', (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v) { settings.tod = tod.set(v); post.refreshEnv(); saveSettings(); refreshOptions(); } });
+on('o-aa', () => { if (!ultra()) return; settings.aa = !settings.aa; saveSettings(); applyQuality(); refreshOptions(); });
+$('g-cars').addEventListener('click', (e) => { const id = e.target.closest('[data-car]')?.dataset.car; if (id && id !== carDef.id) { selectCar(id); saveSettings(); refreshGarage(); } });
 on('o-gyroinv', async () => { settings.gyroInvert = !settings.gyroInvert; saveSettings(); await input.enableGyro(settings.gyro, settings.gyroInvert); refreshOptions(); });
 on('o-gyro', async () => {
   const want = !settings.gyro;
@@ -439,22 +465,30 @@ on('o-gyro', async () => {
   $('o-msg').textContent = res === 'ok' ? '' : t('gyro_' + res);
   settings.gyro = res === 'ok' ? want : false; saveSettings(); refreshOptions();
 });
-$('o-gyrosens').addEventListener('click', (e) => { const v = e.target.dataset.v; if (v) { settings.gyroSens = v; saveSettings(); refreshOptions(); } });
+$('o-gyrosens').addEventListener('click', (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v) { settings.gyroSens = v; saveSettings(); refreshOptions(); } });
 on('o-gyrocal', () => { input.calibrate(); $('o-msg').textContent = t('gyroCalDone'); });
-$('o-tsize').addEventListener('click', (e) => { const v = e.target.dataset.v; if (v) { settings.touchSize = v; saveSettings(); refreshOptions(); } });
-$('o-ttheme').addEventListener('click', (e) => { const v = e.target.dataset.v; if (v) { settings.touchTheme = v; saveSettings(); refreshOptions(); } });
-$('o-steer').addEventListener('click', (e) => { const v = e.target.dataset.v; if (v) { settings.steerCtl = v; saveSettings(); refreshOptions(); } });
-$('o-lang').addEventListener('click', (e) => { const v = e.target.dataset.v; if (v) { settings.lang = v; setLang(v); saveSettings(); refreshOptions(); } });
+$('o-tsize').addEventListener('click', (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v) { settings.touchSize = v; saveSettings(); refreshOptions(); } });
+$('o-ttheme').addEventListener('click', (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v) { settings.touchTheme = v; saveSettings(); refreshOptions(); } });
+$('o-steer').addEventListener('click', (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v) { settings.steerCtl = v; saveSettings(); refreshOptions(); } });
+$('o-lang').addEventListener('click', (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v) { settings.lang = v; setLang(v); saveSettings(); refreshOptions(); } });
 $('o-quality').addEventListener('click', (e) => {
-  const v = e.target.dataset.v;
+  const v = e.target.closest('[data-v]')?.dataset.v;
   if (!v) return;
+  const was = settings.quality;
   settings.quality = v; saveSettings();
-  baseScale = scale = RENDER.QUALITY[v]; resize(); refreshOptions();
+  applyQuality(was !== v && (was === 'ultra' || v === 'ultra')); refreshOptions();
 });
+// quality / antialiasing changed: resolution, render pipeline and (Ultra <-> others) the car models
+function applyQuality(rebuildCars = true) {
+  baseScale = scale = qualityScale();
+  post.configure({ ultra: ultra(), aa: settings.aa });
+  if (rebuildCars && carDef) { selectCar(carDef.id); if (mode === 'garage') refreshGarage(); }
+  resize();
+}
 $('g-c1').addEventListener('click', (e) => e.target.dataset.c && setColor(0, e.target.dataset.c));
 $('g-c2').addEventListener('click', (e) => e.target.dataset.c && setColor(1, e.target.dataset.c));
 $('g-trails').addEventListener('click', (e) => {
-  const id = e.target.dataset.t;
+  const id = e.target.closest('[data-t]')?.dataset.t;
   if (!id) return;
   settings.trail = id; saveSettings(); garage.setTrail(id); refreshGarage();
 });
@@ -484,6 +518,8 @@ window.addEventListener('keydown', firstGesture);
 // ---------- boot ----------
 if (!TRACKS.some((d) => d.id === settings.track)) settings.track = TRACKS[0].id;
 if (!TRAILS.includes(settings.trail)) settings.trail = 'none';
+hydrateIcons();
+post.configure({ ultra: ultra(), aa: settings.aa });
 loadTrack(settings.track);
 selectCar(settings.car);
 resize();

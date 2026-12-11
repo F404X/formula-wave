@@ -53,6 +53,7 @@ export const TRACK = {
 
 export const RENDER = {
   QUALITY: { low: 0.25, medium: 0.33, high: 0.42, ultra: 0.62 }, // internal resolution vs CSS size
+  AA_BOOST: 1.3,            // Ultra + antialiasing: internal resolution multiplier (image is smoothed, not pixelated)
   MIN_SCALE: 0.17,
   FPS_DROP: 50,             // below this for a while -> lower resolution
   FPS_RAISE: 58,

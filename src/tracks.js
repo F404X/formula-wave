@@ -292,6 +292,76 @@ export const TRACKS = [
     stands: [[0.0, 0.07, 1], [0.95, 1.0, 1], [0.4, 0.45, -1]],
     scenery: { trees: 0.7, treeKinds: ['round', 'poplar'], grass: '#4f9a40', crowd: 1.6 },
   },
+  // ---------- drift tracks (drift mode only): wide flowing corners, chains for transitions, vaporwave dusk ----------
+  // drift: true -> listed under the Drift mode; tod: forced time-of-day look; trackcheck uses a 1.2-3.6 km window.
+  {
+    id: 'hanami', // Japanese touge: cherry trees, torii, lanterns, falling petals, hairpin and flowing esses
+    name: { pt: 'Hanami Tōge', en: 'Hanami Tōge' },
+    drift: true,
+    scale: 1,
+    points: path([
+      [180], [40, 30], [30], [40, -30], [100], [50, -90], [130], [28, -180], [90], [28, 180], [80], [50, -90],
+      [150], [55, 45], [30], [55, -45], [100], [45, -90], [145], [60, -90], [100],
+    ]),
+    stands: [[0.0, 0.04, 1]],
+    scenery: { trees: 1.8, treeKinds: ['sakura', 'sakura', 'pine', 'sakura'], grass: '#6b8f4a', crowd: 0.3, buildings: false },
+    decor: 'sakura',
+    tod: 'sunset',
+  },
+  {
+    id: 'docks', // harbor container terminal: long sweepers between stacks, a quick S by the quay
+    name: { pt: 'Docas Neon', en: 'Neon Docks' },
+    drift: true,
+    scale: 1,
+    points: path([
+      [170], [60, -40], [40], [60, 40], [60], [45, -90], [80], [60, 50], [30], [60, -50], [80], [40, -90],
+      [302], [50, -60], [30], [50, 60], [100], [50, -90], [239], [45, -90], [100],
+    ]),
+    stands: [[0.0, 0.04, 1]],
+    scenery: { trees: 0.15, treeKinds: ['palm'], grass: '#4a4f5c', ground: '#3c4150', crowd: 0.4, buildings: false },
+    decor: 'docks',
+    tod: 'vapor',
+  },
+  {
+    id: 'skidpad', // neon parking lot: compact loops, a big donut corner and a quick flick
+    name: { pt: 'Estacionamento Neon', en: 'Neon Skidpad' },
+    drift: true,
+    scale: 1.3,
+    points: path([
+      [144], [40, -90], [80], [40, -90], [60], [30, -60], [20], [30, 120], [20], [30, -60], [60], [40, -90], [80], [40, -90], [100],
+    ]),
+    stands: [[0.0, 0.05, 1]],
+    scenery: { trees: 0.2, treeKinds: ['poplar'], grass: '#3a3d48', ground: '#2c2f3a', crowd: 0.8, buildings: false },
+    decor: 'neonlot',
+    tod: 'vapor',
+  },
+  {
+    id: 'serpentine', // alpine serpentine: switchback ladder, then a fast S down the valley
+    name: { pt: 'Serpentina Alpina', en: 'Alpine Serpentine' },
+    drift: true,
+    scale: 1,
+    points: path([
+      [250], [30, -180], [150], [30, 180], [150], [30, -180], [437], [60, -90], [17], [60, -90], [50], [50, 40], [30], [50, -40], [50],
+    ]),
+    stands: [[0.0, 0.04, 1]],
+    scenery: { trees: 1.6, treeKinds: ['pine', 'pine', 'bush'], grass: '#4d7f45', crowd: 0.3, buildings: false },
+    decor: 'alpine',
+    tod: 'sunset',
+  },
+  {
+    id: 'refinery', // desert industrial: refinery tanks and pipes, long drag into linked corners
+    name: { pt: 'Refinaria do Deserto', en: 'Desert Refinery' },
+    drift: true,
+    scale: 1,
+    points: path([
+      [150], [80, -90], [100], [50, 70], [30], [50, -70], [150], [60, -90], [304], [40, -90], [80], [45, 90], [50], [45, -90],
+      [214], [70, -90], [150],
+    ]),
+    stands: [[0.0, 0.04, 1]],
+    scenery: { trees: 0.15, treeKinds: ['bush'], grass: '#c9a86a', ground: '#d2b27a', crowd: 0.4, buildings: false },
+    decor: 'refinery',
+    tod: 'vapor',
+  },
   // ---------- endless free-roam maps: no laps / timing / records, road generated as you drive (endless.js) ----------
   { id: 'forest', endless: true, kind: 'forest', name: { pt: 'Floresta Serena', en: 'Serene Forest' } },
   { id: 'city', endless: true, kind: 'city', name: { pt: 'Cidade Noturna', en: 'Night City' } },

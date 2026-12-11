@@ -30,15 +30,31 @@
         <div><span data-i18n="best">Melhor</span> <b id="h-best">--:--.---</b></div>
         <div><span data-i18n="last">Última</span> <b id="h-last">--:--.---</b></div>
       </div>
-      <button class="icon" id="b-mute" aria-label="Som">♪</button>
-      <button class="icon" id="b-pause" aria-label="Pausa">II</button>
+      <button class="icon" id="b-mute" aria-label="Som"><i data-ic="sound"></i></button>
+      <button class="icon" id="b-pause" aria-label="Pausa"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg></button>
     </div>
     <div id="h-speed" class="speed"><canvas id="g-spd" aria-label="km/h"></canvas><canvas id="g-rpm" aria-label="rpm"></canvas></div>
     <div id="h-flag" class="flag hidden"></div>
+    <div id="drift-hud" class="hidden" aria-live="polite">
+      <div class="dh-main panel"><small data-i18n="drift_total">Total</small><b id="dh-total">0</b><span id="dh-goal"></span></div>
+      <div class="dh-live"><b id="dh-live"></b><span id="dh-mult">x1.00</span><i id="dh-link"></i></div>
+    </div>
   </div>
 
   <div id="countdown" class="hidden"></div>
   <div id="toast" class="hidden"></div>
+  <div id="dpops" aria-hidden="true"></div>
+
+  <div id="results" class="screen hidden">
+    <div class="card">
+      <h2 data-i18n="drift_results">Fim da sessão</h2>
+      <p class="sub" id="r-track"></p>
+      <div class="r-score"><small id="r-label" data-i18n="drift_score">Pontuação</small><b id="r-score">0</b><em id="r-new" class="hidden" data-i18n="drift_newBest">NOVO RECORDE!</em></div>
+      <div class="r-stats" id="r-stats"></div>
+      <button class="btn primary" id="r-retry" data-i18n="drift_retry">De novo</button>
+      <button class="btn" id="r-menu" data-i18n="menu">Menu</button>
+    </div>
+  </div>
 
   <div id="touch" class="hidden">
     <div class="tgroup left">
@@ -73,15 +89,15 @@
         <path d="M232 119q12-9 24 0t24 0t24 0t24 0" fill="none" stroke="#2de2e6" stroke-width="3" stroke-linecap="square"/>
       </svg></h1>
       <p class="sub" data-i18n="subtitle">Contra o relógio</p>
-      <div class="row info">
-        <button class="mini" id="m-trackprev" aria-label="prev">◀</button>
-        <div><small data-i18n="track">Pista</small><b id="m-track"></b></div>
-        <button class="mini" id="m-tracknext" aria-label="next">▶</button>
+      <div id="m-modes" class="iconrow modes" role="group"></div>
+      <div id="m-tracks" class="tracks" role="group"></div>
+      <div id="m-driftopt" class="iconrow drift hidden" role="group"></div>
+      <button class="carcard" id="m-carcard" aria-label="Garagem"><span class="cimg" id="m-carimg"></span><span class="cinfo"><small id="m-car"></small><b id="m-best"></b></span><i data-ic="garage"></i></button>
+      <div class="mbtns">
+        <button class="btn primary" id="m-play"><i data-ic="play"></i><span data-i18n="play">Correr</span></button>
+        <button class="btn" id="m-garage" aria-label="Garagem" title="Garagem"><i data-ic="garage"></i><span data-i18n="garage">Garagem</span></button>
+        <button class="btn" id="m-options" aria-label="Opções" title="Opções"><i data-ic="gear"></i><span data-i18n="options">Opções</span></button>
       </div>
-      <div class="row info"><div><small id="m-car"></small><b id="m-best"></b></div></div>
-      <button class="btn primary" id="m-play" data-i18n="play">Correr</button>
-      <button class="btn" id="m-garage" data-i18n="garage">Garagem</button>
-      <button class="btn" id="m-options" data-i18n="options">Opções</button>
       <p class="hint" id="m-hint"></p>
     </div>
   </div>
@@ -89,21 +105,22 @@
   <div id="options" class="screen hidden">
     <div class="card">
       <h2 data-i18n="options">Opções</h2>
-      <div class="opt"><span data-i18n="language">Idioma</span><div class="seg" id="o-lang"><button data-v="pt">PT</button><button data-v="en">EN</button></div></div>
-      <div class="opt"><span data-i18n="quality">Qualidade</span><div class="seg" id="o-quality"><button data-v="low" data-i18n="low">Baixo</button><button data-v="medium" data-i18n="medium">Médio</button><button data-v="high" data-i18n="high">Alto</button><button data-v="ultra" data-i18n="ultra">Ultra</button></div></div>
-      <div class="opt"><span data-i18n="tod">Horário</span><div class="cyc"><button class="mini" id="o-todprev" aria-label="prev">◀</button><b id="o-tod"></b><button class="mini" id="o-todnext" aria-label="next">▶</button></div></div>
-      <div class="opt"><span data-i18n="ghost">Fantasma</span><button class="tog" id="o-ghost"></button></div>
-      <div class="opt"><span data-i18n="sound">Som</span><button class="tog" id="o-sound"></button></div>
-      <div class="opt touch-only"><span data-i18n="gyro">Inclinar</span><button class="tog" id="o-gyro"></button></div>
-      <div class="opt touch-only"><span data-i18n="gyroInvert">Inverter</span><button class="tog" id="o-gyroinv"></button></div>
-      <div class="opt touch-only"><span data-i18n="gyroSens">Sensibilidade</span><div class="seg" id="o-gyrosens"><button data-v="high" data-i18n="sensHigh">Alta</button><button data-v="medium" data-i18n="sensMed">Média</button><button data-v="low" data-i18n="sensLow">Baixa</button></div></div>
-      <div class="opt touch-only"><span data-i18n="gyroCal">Recentralizar</span><button class="tog" id="o-gyrocal" data-i18n="gyroCalBtn">Calibrar agora</button></div>
-      <div class="opt touch-only"><span data-i18n="touchSize">Tamanho dos botões</span><div class="seg" id="o-tsize"><button data-v="s" data-i18n="sizeS">Pequeno</button><button data-v="m" data-i18n="sizeM">Médio</button><button data-v="l" data-i18n="sizeL">Grande</button></div></div>
-      <div class="opt touch-only"><span data-i18n="touchTheme">Tema dos botões</span><div class="seg" id="o-ttheme"><button data-v="classic" data-i18n="thClassic">Clássico</button><button data-v="neon" data-i18n="thNeon">Neon</button><button data-v="solid" data-i18n="thSolid">Sólido</button><button data-v="ghost" data-i18n="thGhost">Invisível</button></div></div>
-      <div class="opt touch-only"><span data-i18n="steerCtl">Direção</span><div class="seg" id="o-steer"><button data-v="buttons" data-i18n="steerButtons">Botões</button><button data-v="stick" data-i18n="steerStick">Joystick</button></div></div>
-      <div class="opt"><span data-i18n="fullscreen">Tela cheia</span><button class="tog" id="o-fs"></button></div>
+      <div class="opt"><span class="lbl"><i data-ic="globe"></i><em data-i18n="language">Idioma</em></span><div class="seg ic" id="o-lang"><button data-v="pt" title="Português"><i data-ic="flag_pt"></i><small>PT</small></button><button data-v="en" title="English"><i data-ic="flag_en"></i><small>EN</small></button></div></div>
+      <div class="opt"><span class="lbl"><i data-ic="quality"></i><em data-i18n="quality">Qualidade</em></span><div class="seg ic" id="o-quality"><button data-v="low" title="Baixo"><i data-ic="q_low"></i><small data-i18n="low">Baixo</small></button><button data-v="medium" title="Médio"><i data-ic="q_medium"></i><small data-i18n="medium">Médio</small></button><button data-v="high" title="Alto"><i data-ic="q_high"></i><small data-i18n="high">Alto</small></button><button data-v="ultra" title="Ultra"><i data-ic="q_ultra"></i><small data-i18n="ultra">Ultra</small></button></div></div>
+      <div class="opt" id="o-aarow"><span class="lbl"><i data-ic="aa"></i><em data-i18n="aa">Antisserrilhado</em></span><button class="tog" id="o-aa"><i data-ic="aa"></i><small></small></button></div>
+      <div class="opt todopt"><span class="lbl"><i data-ic="afternoon"></i><em data-i18n="tod">Horário</em></span><div class="seg ic grid" id="o-tod"><button data-v="dawn" title="Amanhecer"><i data-ic="dawn"></i><small data-i18n="tod_dawn">Amanhecer</small></button><button data-v="morning" title="Manhã"><i data-ic="morning"></i><small data-i18n="tod_morning">Manhã</small></button><button data-v="afternoon" title="Tarde"><i data-ic="afternoon"></i><small data-i18n="tod_afternoon">Tarde</small></button><button data-v="sunset" title="Entardecer"><i data-ic="sunset"></i><small data-i18n="tod_sunset">Entardecer</small></button><button data-v="night" title="Noite"><i data-ic="night"></i><small data-i18n="tod_night">Noite</small></button><button data-v="real" title="Hora real"><i data-ic="real"></i><small data-i18n="tod_real">Hora real</small></button><button data-v="vapor" title="Vaporwave"><i data-ic="vapor"></i><small data-i18n="tod_vapor">Vaporwave</small></button></div></div>
+      <div class="opt"><span class="lbl"><i data-ic="ghost"></i><em data-i18n="ghost">Fantasma</em></span><button class="tog" id="o-ghost"><i data-ic="ghost"></i><small></small></button></div>
+      <div class="opt"><span class="lbl"><i data-ic="sound"></i><em data-i18n="sound">Som</em></span><button class="tog" id="o-sound"><i data-ic="sound"></i><small></small></button></div>
+      <div class="opt touch-only"><span class="lbl"><i data-ic="gyro"></i><em data-i18n="gyro">Inclinar</em></span><button class="tog" id="o-gyro"><i data-ic="gyro"></i><small></small></button></div>
+      <div class="opt touch-only"><span class="lbl"><i data-ic="invert"></i><em data-i18n="gyroInvert">Inverter</em></span><button class="tog" id="o-gyroinv"><i data-ic="invert"></i><small></small></button></div>
+      <div class="opt touch-only"><span class="lbl"><i data-ic="sens"></i><em data-i18n="gyroSens">Sensibilidade</em></span><div class="seg ic" id="o-gyrosens"><button data-v="high" title="Alta"><i data-ic="sens_high"></i><small data-i18n="sensHigh">Alta</small></button><button data-v="medium" title="Média"><i data-ic="sens_medium"></i><small data-i18n="sensMed">Média</small></button><button data-v="low" title="Baixa"><i data-ic="sens_low"></i><small data-i18n="sensLow">Baixa</small></button></div></div>
+      <div class="opt touch-only"><span class="lbl"><i data-ic="calib"></i><em data-i18n="gyroCal">Recentralizar</em></span><button class="tog" id="o-gyrocal"><i data-ic="calib"></i><small data-i18n="gyroCalBtn">Calibrar agora</small></button></div>
+      <div class="opt touch-only"><span class="lbl"><i data-ic="size_m"></i><em data-i18n="touchSize">Tamanho dos botões</em></span><div class="seg ic" id="o-tsize"><button data-v="s" title="Pequeno"><i data-ic="size_s"></i><small data-i18n="sizeS">Pequeno</small></button><button data-v="m" title="Médio"><i data-ic="size_m"></i><small data-i18n="sizeM">Médio</small></button><button data-v="l" title="Grande"><i data-ic="size_l"></i><small data-i18n="sizeL">Grande</small></button></div></div>
+      <div class="opt touch-only"><span class="lbl"><i data-ic="th_neon"></i><em data-i18n="touchTheme">Tema dos botões</em></span><div class="seg ic" id="o-ttheme"><button data-v="classic" title="Clássico"><i data-ic="th_classic"></i><small data-i18n="thClassic">Clássico</small></button><button data-v="neon" title="Neon"><i data-ic="th_neon"></i><small data-i18n="thNeon">Neon</small></button><button data-v="solid" title="Sólido"><i data-ic="th_solid"></i><small data-i18n="thSolid">Sólido</small></button><button data-v="ghost" title="Invisível"><i data-ic="th_ghost"></i><small data-i18n="thGhost">Invisível</small></button></div></div>
+      <div class="opt touch-only"><span class="lbl"><i data-ic="steer_stick"></i><em data-i18n="steerCtl">Direção</em></span><div class="seg ic" id="o-steer"><button data-v="buttons" title="Botões"><i data-ic="steer_buttons"></i><small data-i18n="steerButtons">Botões</small></button><button data-v="stick" title="Joystick"><i data-ic="steer_stick"></i><small data-i18n="steerStick">Joystick</small></button></div></div>
+      <div class="opt"><span class="lbl"><i data-ic="fullscreen"></i><em data-i18n="fullscreen">Tela cheia</em></span><button class="tog" id="o-fs"><i data-ic="fullscreen"></i><small></small></button></div>
       <p class="hint" id="o-msg"></p>
-      <button class="btn primary" id="o-back" data-i18n="back">Voltar</button>
+      <button class="btn primary" id="o-back"><i data-ic="back"></i><span data-i18n="back">Voltar</span></button>
     </div>
   </div>
 
@@ -121,17 +138,18 @@
   <div id="garage" class="hidden">
     <div class="gpanel">
       <div class="gsel">
-        <button class="mini" id="g-prev" aria-label="prev">◀</button>
+        <button class="mini" id="g-prev" aria-label="prev"><i data-ic="prev"></i></button>
         <div class="gname"><b id="g-name"></b><small id="g-role"></small></div>
-        <button class="mini" id="g-next" aria-label="next">▶</button>
+        <button class="mini" id="g-next" aria-label="next"><i data-ic="next"></i></button>
       </div>
+      <div id="g-cars" class="cstrip" role="group"></div>
       <div id="g-stats"></div>
       <div class="glbl" data-i18n="primary">Cor principal</div><div class="swatches" id="g-c1"></div>
       <div class="glbl" data-i18n="secondary">Cor secundária</div><div class="swatches" id="g-c2"></div>
       <div class="glbl" data-i18n="trail">Rastro</div><div class="chips" id="g-trails"></div>
       <div class="gbtns">
-        <button class="btn" id="g-back" data-i18n="back">Voltar</button>
-        <button class="btn primary" id="g-play" data-i18n="play">Correr</button>
+        <button class="btn" id="g-back"><i data-ic="back"></i><span data-i18n="back">Voltar</span></button>
+        <button class="btn primary" id="g-play"><i data-ic="play"></i><span data-i18n="play">Correr</span></button>
       </div>
     </div>
   </div>

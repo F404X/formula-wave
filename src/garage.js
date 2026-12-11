@@ -1,6 +1,6 @@
 // Garage: rotating car on a turntable with live trail preview.
 import * as THREE from 'three';
-import { buildCarModel, part } from './carModel.js';
+import { buildCarModel, buildCarModelUltra, part } from './carModel.js';
 import { createParticles } from './particles.js';
 
 export function createGarage(material) {
@@ -24,9 +24,9 @@ export function createGarage(material) {
 
   return {
     scene, cam,
-    setCar(def, c1, c2) {
+    setCar(def, c1, c2, ultra) {
       if (model) model.dispose();
-      model = buildCarModel(def, c1, c2, material);
+      model = ultra ? buildCarModelUltra(def, c1, c2) : buildCarModel(def, c1, c2, material);
       pivot.add(model.group);
       model.wheels.forEach((w) => (w.rotation.y = 0.25));
     },
@@ -49,6 +49,7 @@ export function createGarage(material) {
       const rx = -Math.sin(angle) * 2.5, rz = -Math.cos(angle) * 2.5;
       particles.trail(trail, dt, rx, 0.6, rz, angle, 2);
       particles.update(dt);
+      model?.spin?.(dt * 3);
     },
     particles,
   };

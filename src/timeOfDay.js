@@ -87,7 +87,8 @@ export function createTimeOfDay() {
   const spot = new THREE.SpotLight(0xfff0d0, 9, 80, 0.4, 0.6, 0);
   const v = new THREE.Vector3(), groundCol = new THREE.Color(), VAPOR_GROUND = new THREE.Color(0x1c0838), WHITE = new THREE.Color(1, 1, 1), VAPOR_TINT = new THREE.Color(0.9, 0.55, 1.25);
   const tinted = []; // vertex-colored world materials (track, scenery), tinted purple in vaporwave
-  let forced = null, over = null; // forced: a preset that overrides the user's choice on one map (endless Night City), over: per-map value overrides
+  let fogK = 1, forced = null, over = null; // forced: a preset that overrides the user's choice on one map (endless Night City), over: per-map value overrides
+  const sunDir = new THREE.Vector3(0, 1, 0);
   let scene = null, hemi = null, sun = null, ground = null, model = null, name = 'afternoon', lampsOn = false, realAcc = 0, gridTex = null;
 
   function mix(a, b, t) {
@@ -111,9 +112,10 @@ export function createTimeOfDay() {
     document.body.classList.toggle('vapor', !!S.vapor);
     if (!scene) return;
     scene.background = S.hor;
-    if (scene.fog) { scene.fog.color.copy(S.hor); if (scene.fog.near !== undefined) { scene.fog.near = S.fogN; scene.fog.far = S.fogF; } }
+    if (scene.fog) { scene.fog.color.copy(S.hor); if (scene.fog.near !== undefined) { scene.fog.near = S.fogN * fogK; scene.fog.far = S.fogF * fogK; } }
     if (hemi) { hemi.color.copy(S.hemiS); hemi.groundColor.copy(S.hemiG); hemi.intensity = S.hemiI; }
-    if (sun) { sun.color.copy(S.sunC); sun.intensity = S.sunI; setDir(sun.position, S.az, S.el); }
+    setDir(sunDir, S.az, S.el);
+    if (sun) { sun.color.copy(S.sunC); sun.intensity = S.sunI; sun.position.copy(sunDir); }
     spot.visible = lampsOn; // light count change recompiles materials, but only when switching day <-> night
     for (const m of tinted) m.color.copy(S.vapor ? VAPOR_TINT : WHITE);
     if (ground) { // vaporwave: dark ground with a glowing neon grid (emissive map, world-fixed so it scrolls by)
@@ -127,6 +129,10 @@ export function createTimeOfDay() {
   }
 
   return {
+    sunDir, // unit vector toward the sun (light), used by the Ultra shadow rig
+    get sunLight() { return sun; },
+    skyProxy: () => ({ geometry: sky.geometry, material: sky.material }), // for the Ultra environment map
+    setFogScale(k) { fogK = k; apply(); }, // Ultra: slightly closer fog for depth
     set(n) { name = TODS.includes(n) ? n : 'afternoon'; realAcc = 0; apply(); return name; },
     // map-specific look: call BEFORE attach(); force(null) restores the user setting. preset = a TODS name (or null), values = { fogN, fogF, hor, ... }
     force(preset, values) { forced = TODS.includes(preset) ? preset : null; over = values || null; },

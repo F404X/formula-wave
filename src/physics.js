@@ -85,7 +85,11 @@ export function stepCar(c, s, input, track, dt) {
   c.slip = Math.abs(r2) + excess * sp * 0.5;
   c.braking = brk > 0 && vf > 8;
 
-  // --- track contact ---
+  trackContact(c, s, track);
+}
+
+// Barrier / kerb / grass contact against the track's centerline (shared by the race and drift models).
+export function trackContact(c, s, track) {
   const loc = track.locate(c.x, c.z, c.idx, c.loc);
   c.prevIdx = c.idx; c.idx = loc.idx; c.d = loc.d; c.jumped = loc.global;
   const HW = track.halfWidth ?? TRACK.HALF_WIDTH; // per-track road width / barrier offset (endless maps), default = TRACK

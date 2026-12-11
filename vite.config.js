@@ -5,5 +5,5 @@ import basicSsl from '@vitejs/plugin-basic-ssl';
 export default defineConfig(({ mode }) => ({
   base: './',
   plugins: mode === 'mobile' ? [basicSsl()] : [],
-  build: { target: 'es2020', chunkSizeWarningLimit: 900 },
+  build: { target: 'es2020', chunkSizeWarningLimit: 1100 },
 }));

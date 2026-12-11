@@ -1,9 +1,13 @@
 // Low-poly cars (F1 and road sports cars) built from primitives, merged into one vertex-colored mesh.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
 
 const DARK = '#1a1a1e', TIRE = '#111114', HELMET = '#f4f4f4';
 const tmpColor = new THREE.Color();
+// Ultra detail: while true, box()/hull()/wheel() build bevelled shapes and wheels are logged instead of merged (see buildCarModelUltra).
+let detail = false, wheelLog = [];
 
 export function part(geo, x, y, z, color, ry = 0, rz = 0) {
   const g = geo.index ? geo.toNonIndexed() : geo;
@@ -15,13 +19,27 @@ export function part(geo, x, y, z, color, ry = 0, rz = 0) {
   const n = g.attributes.position.count, c = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) { c[i * 3] = tmpColor.r; c[i * 3 + 1] = tmpColor.g; c[i * 3 + 2] = tmpColor.b; }
   g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  g.userData.cls = CLS[String(color).toLowerCase()] || 'paint'; // material class for the Ultra model
   return g;
 }
-export const box = (w, h, l, x, y, z, color, ry) => part(new THREE.BoxGeometry(w, h, l), x, y, z, color, ry);
-const wheel = (r, w, x, y, z) => part(new THREE.CylinderGeometry(r, r, w, 8), x, y, z, TIRE, 0, Math.PI / 2);
+export const box = (w, h, l, x, y, z, color, ry) => detail
+  ? part(new RoundedBoxGeometry(w, h, l, 2, Math.max(0.004, Math.min(0.07, Math.min(w, h, l) * 0.34))), x, y, z, color, ry)
+  : part(new THREE.BoxGeometry(w, h, l), x, y, z, color, ry);
+const wheel = (r, w, x, y, z) => {
+  if (detail) { wheelLog.push({ r, w, x, y, z }); return null; }
+  return part(new THREE.CylinderGeometry(r, r, w, 8), x, y, z, TIRE, 0, Math.PI / 2);
+};
 
+const mergeParts = (parts) => {
+  const ok = parts.filter(Boolean), g = mergeGeometries(ok);
+  ok.forEach((p) => p.dispose());
+  return g;
+};
 export function bodyGeometry(def, primary, secondary) {
-  if (def.look.type === 'road') return roadGeometry(def.look, primary, secondary);
+  return mergeParts(bodyParts(def, primary, secondary));
+}
+function bodyParts(def, primary, secondary) {
+  if (def.look.type === 'road') return roadParts(def.look, primary, secondary);
   const L = def.look;
   const parts = [
     box(1.3, 0.1, 4.3, 0, 0.16, -0.1, DARK),                         // floor
@@ -47,15 +65,54 @@ export function bodyGeometry(def, primary, secondary) {
     box(1.7, 0.07, 0.07, 0, 0.36, 1.5, DARK),                        // front suspension
     box(1.6, 0.07, 0.07, 0, 0.4, -1.5, DARK),
   ];
-  const g = mergeGeometries(parts);
-  parts.forEach((p) => p.dispose());
-  return g;
+  if (detail) parts.push(...f1Extras(L, primary, secondary));
+  return parts;
+}
+
+// Ultra-only F1 detail: multi-element wings, endplates, diffuser, mirrors, exhaust, brake ducts, wishbones.
+function f1Extras(L, primary, secondary) {
+  const fz = 2.25 + 0.5 * (L.nose - 1), P = [];
+  P.push(
+    box(1.9 * L.wing, 0.05, 0.3, 0, 0.27, fz - 0.12, secondary), box(1.6 * L.wing, 0.04, 0.22, 0, 0.36, fz - 0.2, secondary), // flaps
+    box(0.05, 0.3, 0.7, 0.97 * L.wing, 0.28, fz - 0.05, secondary), box(0.05, 0.3, 0.7, -0.97 * L.wing, 0.28, fz - 0.05, secondary), // endplates
+    frustum(0.6, 0.9, 0.34, 0.2, 0.3, 0, 0.13, 1.05, primary, 0.35),       // nose-to-tub shoulders
+    frustum(0.9, 1.0, 0.6, 0.12, 0.26, 0, 0.1, -2.0, DARK, -0.4),         // diffuser
+    box(1.2 * L.rear, 0.04, 0.22, 0, 0.62 + 0.3 * L.rear, -2.38, secondary), // upper rear-wing flap
+    box(0.5, 0.05, 0.5, 0, 0.2, -2.15, DARK), box(0.1, 0.12, 0.14, 0, 0.5, -2.18, DARK), // beam wing, gearbox end
+    box(0.07, 0.04, 0.2, 0.34, 0.9, 0.25, primary), box(0.07, 0.04, 0.2, -0.34, 0.9, 0.25, primary), // mirror stays
+    box(0.16, 0.1, 0.07, 0.5, 0.94, 0.28, secondary), box(0.16, 0.1, 0.07, -0.5, 0.94, 0.28, secondary), // mirrors
+    box(0.1, 0.04, 0.4, 0.2, 0.72, -1.8, CHROME), box(0.1, 0.04, 0.4, -0.2, 0.72, -1.8, CHROME),          // exhaust tips
+    box(0.04, 0.5, 0.04, 0, 0.78, -0.5, DARK),
+    box(0.3, 0.1, 0.08, 0, 0.5, 0.88, secondary),                           // cockpit rim
+    box(0.12, 0.15, 0.28, 0.66, 0.37, 1.5, DARK), box(0.12, 0.15, 0.28, -0.66, 0.37, 1.5, DARK), // brake ducts
+  );
+  for (const s of [-1, 1]) for (const [z, y] of [[1.5, 0.4], [-1.5, 0.4]]) { // wishbones to the wheels
+    P.push(box(0.5, 0.035, 0.035, s * 0.58, y - 0.03, z + 0.18, DARK), box(0.5, 0.035, 0.035, s * 0.58, y + 0.07, z - 0.18, DARK));
+  }
+  return P;
 }
 
 // Convex block from 8 corner points (0-3 bottom, 4-7 top, same winding), flat-shaded, faces pointing outwards.
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _n = new THREE.Vector3();
 const FACES = [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
+let icoPts = null;
+function roundHull(v, x, y, z, color) { // convex hull of the corners pulled in by r plus a small sphere at each: bevelled solid, smooth shading
+  icoPts ||= (() => { const g = new THREE.IcosahedronGeometry(1, 1).attributes.position, m = new Map();
+    for (let i = 0; i < g.count; i++) m.set(g.getX(i).toFixed(3) + g.getY(i).toFixed(3) + g.getZ(i).toFixed(3), new THREE.Vector3().fromBufferAttribute(g, i)); return [...m.values()]; })();
+  const c = new THREE.Vector3(); v.forEach((p) => c.add(new THREE.Vector3(...p)));
+  c.divideScalar(8);
+  const pts = [], r = 0.05, d = new THREE.Vector3();
+  for (const p of v) {
+    const q = new THREE.Vector3(...p);
+    d.copy(c).sub(q);
+    q.addScaledVector(d, Math.min(0.45, (r * 1.2) / Math.max(d.length(), 1e-3)));
+    for (const o of icoPts) pts.push(q.clone().addScaledVector(o, r));
+  }
+  const g = toCreasedNormals(new ConvexGeometry(pts), 1.05);
+  return part(g, x, y, z, color);
+}
 function hull(v, x, y, z, color) {
+  if (detail) return roundHull(v, x, y, z, color);
   const c = v.reduce((s, p) => [s[0] + p[0] / 8, s[1] + p[1] / 8, s[2] + p[2] / 8], [0, 0, 0]), pos = [];
   for (const f of FACES) {
     let q = f.map((i) => v[i]);
@@ -82,6 +139,8 @@ function slab(w, z0, z1, hB, hF, y, color) {
 }
 
 const GLASS = '#1c2633', LIGHT = '#fff3c4', TAIL = '#d3141c', GRILLE = '#141418', CHROME = '#c9ced6', Y0 = 0.2;
+// Ultra material class by part color (anything else is body paint)
+const CLS = { [DARK]: 'black', [TIRE]: 'black', [GRILLE]: 'black', '#202024': 'black', '#2a2a30': 'black', '#24242a': 'black', [GLASS]: 'glass', [LIGHT]: 'light', [TAIL]: 'tail', [CHROME]: 'chrome' };
 // lamp boxes: classic bodies keep them inside the nose/tail, slab bodies (look.nose set) have flat vertical faces
 function lampPos(k) {
   const top = Y0 + k.h, w = k.fender ? k.W * 0.84 : k.W;
@@ -94,7 +153,7 @@ function lampPos(k) {
 // Optional shapes: nose (< 1 slopes the hood down to that fraction of h, sets slab body), roofLen (roof / cab length, default .52),
 // fender (narrow waist + fender plates over the wheels), screen/seat (roadster windscreen / seat height), hoop, sidepipe,
 // roofWing, vents, scoop, chrome, duck, haunch, doors4, lip, intake, deck, fin, splitter.
-function roadGeometry(k, primary, secondary) {
+function roadParts(k, primary, secondary) {
   const { L, W, h } = k, top = Y0 + h, wh = k.wheels, y0 = Y0, slabBody = k.nose !== undefined, hf = k.nose ?? 1;
   const bw = k.fender ? W * 0.84 : W, zw = k.cz + k.cab / 2, lp = lampPos(k), topF = y0 + h * hf;
   const hoodY = (z) => top - (top - topF) * Math.max(0, (z - zw) / (L / 2 - zw)); // hood surface height at z
@@ -162,9 +221,26 @@ function roadGeometry(k, primary, secondary) {
   }
   const ww = wh.w || 0.28;
   parts.push(wheel(wh.r, ww, wh.x, wh.r, wh.zr), wheel(wh.r, ww, -wh.x, wh.r, wh.zr));
-  const g = mergeGeometries(parts);
-  parts.forEach((p) => p.dispose());
-  return g;
+  if (detail) parts.push(...roadExtras(k, lp, bw, top, primary, secondary));
+  return parts;
+}
+
+// Ultra-only road-car detail: headlight lenses and bezels, tail light bars, exhaust tips, plates, wheel-arch shadows, window trim.
+function roadExtras(k, lp, bw, top, primary, secondary) {
+  const { L, W, h } = k, wh = k.wheels, P = [];
+  const slab = k.nose !== undefined;
+  for (const s of [-1, 1]) {
+    P.push(box(0.42, 0.14, 0.04, s * lp.hx, lp.hy, lp.hz + 0.01, DARK),                // bezel
+      box(0.3, 0.07, 0.05, s * lp.hx, lp.hy, lp.hz + 0.03, LIGHT),
+      box(0.3, 0.025, 0.05, s * lp.hx, lp.hy + 0.065, lp.hz + 0.02, CHROME),
+      box(0.46, 0.055, 0.05, s * lp.tx, lp.ty - 0.02, lp.tz - 0.01, TAIL), box(0.48, 0.03, 0.04, s * lp.tx, lp.ty + 0.05, lp.tz - 0.005, DARK));
+    const ex = new THREE.CylinderGeometry(0.05, 0.05, 0.16, 12, 1, true).rotateX(Math.PI / 2);
+    P.push(part(ex, s * 0.35, Y0 + 0.06, -L / 2 - 0.04, CHROME));
+    for (const z of [wh.zf, wh.zr]) P.push(box(0.04, wh.r * 1.5, wh.r * 2.4, s * (bw / 2 - 0.02), wh.r * 1.15, z, DARK)); // arch shadow
+    if (!k.roadster) P.push(box(0.03, 0.06, k.cab * 0.5, s * bw * 0.44, top + 0.06, k.cz, CHROME)); // window trim
+  }
+  P.push(box(0.32, 0.1, 0.02, 0, Y0 + 0.2, -L / 2 - 0.005, '#e8e8e8'), box(0.32, 0.1, 0.02, 0, Y0 + 0.14, L / 2 + (slab ? 0.0 : 0.02), '#e8e8e8')); // plates
+  return P;
 }
 
 // unlit head/tail lamps, shown at night (timeOfDay.js); road cars: over the LIGHT/TAIL boxes, F1: endplates + rain light
@@ -211,5 +287,115 @@ export function buildCarModel(def, primary, secondary, material) {
     group, body, wheels, lamps,
     setColors(p, s) { body.geometry.dispose(); body.geometry = bodyGeometry(def, p, s); },
     dispose() { body.geometry.dispose(); lamps.geometry.dispose(); group.removeFromParent(); },
+  };
+}
+
+// ---------------- Ultra model: PBR paint (clearcoat), glass, chrome, detailed wheels with spokes and brake discs ----------------
+let mats = null, curEnv = null;
+function ultraMats() {
+  if (mats) return mats;
+  const std = (o) => new THREE.MeshStandardMaterial(o);
+  mats = {
+    paint: new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: 0.3, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 0.6 }),
+    glass: new THREE.MeshPhysicalMaterial({ color: 0x0a1119, metalness: 0.2, roughness: 0.03, clearcoat: 1, clearcoatRoughness: 0, envMapIntensity: 1.3 }),
+    black: std({ vertexColors: true, metalness: 0.15, roughness: 0.55, envMapIntensity: 0.5 }),
+    chrome: std({ color: 0xdde1e8, metalness: 1, roughness: 0.12, envMapIntensity: 1.4 }),
+    light: std({ vertexColors: true, emissive: 0xffe9b0, emissiveIntensity: 0.25, roughness: 0.1, metalness: 0, envMapIntensity: 1.5 }),
+    tail: std({ vertexColors: true, emissive: 0xff1018, emissiveIntensity: 0.5, roughness: 0.15, metalness: 0, envMapIntensity: 1.2 }),
+    tire: std({ color: 0x17171a, metalness: 0, roughness: 0.92 }),
+    rim: std({ color: 0xc5cad2, metalness: 1, roughness: 0.22, envMapIntensity: 1.3 }),
+    disc: std({ color: 0x6b6f76, metalness: 0.9, roughness: 0.4 }),
+    caliper: std({ color: 0xd2212a, metalness: 0.3, roughness: 0.4 }),
+  };
+  for (const m of Object.values(mats)) m.envMap = curEnv;
+  return mats;
+}
+// environment reflections (PMREM of the sky), set by post.js; null on lower qualities
+export function setUltraEnv(tex) {
+  const was = !!curEnv; curEnv = tex;
+  if (mats) for (const m of Object.values(mats)) { m.envMap = tex; if (was !== !!tex) m.needsUpdate = true; }
+}
+
+function wheelParts(r, w) { // axis along X; returns { tire, rim, disc, caliper } geometries
+  const Ri = r * 0.64, hw = w / 2;
+  const prof = [[Ri, -hw * 0.82], [r * 0.86, -hw], [r * 0.97, -hw * 0.8], [r, -hw * 0.35], [r, hw * 0.35], [r * 0.97, hw * 0.8], [r * 0.86, hw], [Ri, hw * 0.82]]
+    .map(([x, y]) => new THREE.Vector2(x, y));
+  const tire = new THREE.LatheGeometry(prof, 28).rotateZ(Math.PI / 2);
+  const rimParts = [new THREE.CylinderGeometry(Ri, Ri * 0.97, w * 0.8, 28, 1, true).rotateZ(Math.PI / 2)];
+  const spokes = 6;
+  for (const sx of [-1, 1]) {
+    rimParts.push(new THREE.CylinderGeometry(Ri * 0.2, Ri * 0.2, w * 0.1, 12).rotateZ(Math.PI / 2).translate(sx * hw * 0.62, 0, 0)); // hub cap
+    for (let i = 0; i < spokes; i++) {
+      const sp = new THREE.BoxGeometry(w * 0.09, Ri * 0.8, Ri * 0.17).translate(0, Ri * 0.5, 0).rotateX((i / spokes) * Math.PI * 2).translate(sx * hw * 0.55, 0, 0);
+      rimParts.push(sp);
+    }
+  }
+  rimParts.push(new THREE.CylinderGeometry(Ri * 1.0, Ri * 1.0, w * 0.04, 28).rotateZ(Math.PI / 2).translate(-hw * 0.3, 0, 0)); // inner dish
+  const rim = mergeGeometries(rimParts); rimParts.forEach((g) => g.dispose());
+  const disc = new THREE.CylinderGeometry(Ri * 0.84, Ri * 0.84, w * 0.1, 28).rotateZ(Math.PI / 2).translate(hw * 0.2, 0, 0);
+  const caliper = new THREE.BoxGeometry(w * 0.2, Ri * 0.38, Ri * 0.5).translate(hw * 0.2, Ri * 0.6, 0);
+  return { tire, rim, disc, caliper };
+}
+
+function makeWheel(r, w, x, y, z, store) {
+  const steer = new THREE.Group(), spin = new THREE.Group(), m = ultraMats();
+  const g = wheelParts(r, w);
+  store.push(g.tire, g.rim, g.disc, g.caliper);
+  for (const [geo, mat] of [[g.tire, m.tire], [g.rim, m.rim], [g.disc, m.disc]]) {
+    const me = new THREE.Mesh(geo, mat); me.castShadow = true; spin.add(me);
+  }
+  const cal = new THREE.Mesh(g.caliper, m.caliper); steer.add(cal); // caliper does not spin
+  cal.position.x = 0;
+  steer.add(spin);
+  steer.position.set(x, y, z);
+  if (x < 0) { steer.userData.flip = true; spin.userData.flip = true; }
+  return { steer, spin, r };
+}
+
+function ultraBody(def, primary, secondary) {
+  detail = true; wheelLog = [];
+  let parts;
+  try { parts = bodyParts(def, primary, secondary); } finally { detail = false; }
+  const rear = wheelLog; wheelLog = [];
+  const by = {};
+  for (const p of parts) if (p) (by[p.userData.cls] ||= []).push(p);
+  const out = {};
+  for (const k in by) { out[k] = mergeGeometries(by[k]); by[k].forEach((p) => p.dispose()); }
+  return { geos: out, rear };
+}
+
+export function buildCarModelUltra(def, primary, secondary) {
+  const group = new THREE.Group(), m = ultraMats(), extra = [];
+  let meshes = {};
+  const setBody = (p, s) => {
+    const { geos, rear } = ultraBody(def, p, s);
+    for (const k in meshes) { meshes[k].geometry.dispose(); }
+    for (const k in geos) {
+      if (meshes[k]) meshes[k].geometry = geos[k];
+      else { const me = new THREE.Mesh(geos[k], m[k] || m.black); me.castShadow = true; group.add(me); meshes[k] = me; }
+    }
+    for (const k in meshes) if (!geos[k]) { group.remove(meshes[k]); delete meshes[k]; }
+    return rear;
+  };
+  const rearSpec = setBody(primary, secondary);
+  const wh = def.look.wheels || F1_WHEELS;
+  const spinners = [];
+  const wheels = [wh.x, -wh.x].map((x) => {
+    const w = makeWheel(wh.r, wh.w || 0.28, x, wh.r, wh.zf, extra);
+    group.add(w.steer); spinners.push(w);
+    return w.steer;
+  });
+  for (const rw of rearSpec) { const w = makeWheel(rw.r, rw.w, rw.x, rw.y, rw.z, extra); group.add(w.steer); spinners.push(w); }
+  // mirror the left-hand wheels (calipers/spokes face outward)
+  for (const w of spinners) if (w.steer.userData.flip) w.steer.children.forEach((c) => (c.scale.x = -1));
+  const lamps = new THREE.Mesh(lampGeometry(def), lampMat);
+  lamps.visible = false;
+  group.add(lamps);
+  const body = meshes.paint || Object.values(meshes)[0];
+  return {
+    group, body, wheels, lamps, ultra: true,
+    spin(dist) { for (const w of spinners) w.spin.rotation.x += dist / w.r; },
+    setColors(p, s) { setBody(p, s); },
+    dispose() { for (const k in meshes) meshes[k].geometry.dispose(); extra.forEach((g) => g.dispose()); lamps.geometry.dispose(); group.removeFromParent(); },
   };
 }

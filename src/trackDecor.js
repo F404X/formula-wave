@@ -20,8 +20,9 @@ export function buildDecor(track, scene, mobile) {
   const none = { update() {}, dispose() {} };
   if (!BUILD[kind]) return none;
   const R = rng(0x5eed + track.n);
-  const parts = [], ring = [], disposables = [];
+  const parts = [], ring = [], disposables = [], glow = new Map(); // glow: '#hex' -> geometries (unlit neon, one mesh per colour)
   const ctx = makeCtx(track, R, parts, ring);
+  ctx.glow = (hex, list) => { if (!glow.has(hex)) glow.set(hex, []); glow.get(hex).push(...list); };
   const extra = BUILD[kind](ctx, mobile) || {};
 
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
@@ -36,6 +37,14 @@ export function buildDecor(track, scene, mobile) {
     return m;
   };
   const statics = add(parts);
+  const glows = [];
+  for (const [hex, list] of glow) {
+    const g = mergeGeometries(list.map((p) => { p.deleteAttribute('color'); return p; }));
+    list.forEach((p) => p.dispose());
+    const m = new THREE.MeshBasicMaterial({ color: hex });
+    const mesh = new THREE.Mesh(g, m);
+    scene.add(mesh); glows.push(mesh); disposables.push(g, m);
+  }
   const ringMesh = add(ring); // built around the origin, follows the camera: an unreachable horizon
   const petals = extra.petals ? makePetals(scene, mobile ? 110 : 260) : null;
   if (petals) disposables.push(petals);
@@ -46,7 +55,7 @@ export function buildDecor(track, scene, mobile) {
       petals?.update(dt, cam);
     },
     dispose() {
-      for (const m of [statics, ringMesh]) m?.removeFromParent();
+      for (const m of [statics, ringMesh, ...glows]) m?.removeFromParent();
       disposables.forEach((d) => d.dispose());
     },
   };
@@ -211,7 +220,136 @@ const BUILD = {
     const [wx, wz] = c.at(Math.floor(0.2 * c.n), B + 12);
     c.put([part(cyl(0.12, 0.12, 7, 6), 0, 3.5, 0, '#cfd3d8'), part(cone(0.6, 3, 8).rotateX(Math.PI / 2), 0, 6.6, 1.4, '#ff7a1a')], wx, wz, c.R() * 6.28);
   },
+
+  // ---------- drift tracks ----------
+  docks(c, mobile) { // container stacks, gantry cranes, the sea on the south side, neon quay lights
+    const { R, tr } = c;
+    let minX = Infinity, maxX = -Infinity, maxZ = -Infinity;
+    for (let i = 0; i < tr.n; i++) { minX = Math.min(minX, tr.px[i]); maxX = Math.max(maxX, tr.px[i]); maxZ = Math.max(maxZ, tr.pz[i]); }
+    const shore = maxZ + 60, W = maxX - minX + 4000, cx = (minX + maxX) / 2;
+    c.parts.push(part(new THREE.PlaneGeometry(W, 3000).rotateX(-Math.PI / 2), cx, 0.4, shore + 1500, '#1b2f6b'),
+      part(new THREE.PlaneGeometry(W, 6).rotateX(-Math.PI / 2), cx, 0.45, shore - 3, '#8f8aa6'));
+    c.glow('#ff3fd2', [new THREE.BoxGeometry(W, 0.3, 0.3).translate(cx, 1.2, shore - 0.5)]);
+    const CONT = ['#d8452e', '#2e7bd8', '#e8b02a', '#2ea86b', '#b03ad8', '#e0e0e0', '#ff6aa8', '#36c9d6'];
+    for (let tries = 0, made = 0; tries < 900 && made < (mobile ? 40 : 75); tries++) {
+      const i = Math.floor(R() * c.n), side = R() < 0.5 ? -1 : 1, [x, z] = c.at(i, side * (B + 10 + R() * 60));
+      if (z > shore - 12 || !c.free(x, z, 9, B + 6)) continue;
+      const yaw = c.yawAt(i) + (R() < 0.3 ? Math.PI / 2 : 0), rows = 1 + Math.floor(R() * 3), cols = 1 + Math.floor(R() * 2), lvl = 1 + Math.floor(R() * 4);
+      const list = [];
+      for (let a = 0; a < rows; a++) for (let b = 0; b < cols; b++) for (let l = 0; l < lvl - (R() < 0.3 ? 1 : 0); l++)
+        list.push(box(2.5, 2.6, 12, (a - (rows - 1) / 2) * 2.6, 1.3 + l * 2.65, (b - (cols - 1) / 2) * 12.3, c.pick(CONT)));
+      c.put(list, x, z, yaw);
+      c.reserve(x, z, 10);
+      made++;
+    }
+    for (let tries = 0, made = 0; tries < 300 && made < 4; tries++) { // gantry cranes by the water
+      const i = Math.floor(R() * c.n), [x, z] = c.at(i, (R() < 0.5 ? -1 : 1) * (B + 30 + R() * 40));
+      if (!c.free(x, z, 14, B + 14)) continue;
+      const col = '#e05a2a';
+      c.put([box(1.4, 34, 1.4, -8, 17, -6, col), box(1.4, 34, 1.4, 8, 17, -6, col), box(1.4, 34, 1.4, -8, 17, 6, col), box(1.4, 34, 1.4, 8, 17, 6, col),
+        box(18, 2, 2, 0, 33, -6, col), box(18, 2, 2, 0, 33, 6, col), box(3, 2.4, 52, 0, 36, 10, '#f0f0f0'), box(5, 4, 5, 0, 38.5, -6, '#3a3f52')], x, z, R() * 6.28);
+      c.glow('#ff2050', [new THREE.BoxGeometry(0.8, 0.8, 0.8).rotateY(0).translate(x, 39, z)]);
+      c.reserve(x, z, 30);
+      made++;
+    }
+    neonPoles(c, 26, ['#2de2e6', '#ff3fd2']);
+    horizon(c, mobile ? 14 : 20, () => { const h = 30 + c.R() * 90; return [box(30 + c.R() * 40, h, 30, 0, h / 2, 0, c.pick(['#3b2a63', '#2a3d63', '#4a2a5c']))]; });
+  },
+
+  neonlot(c, mobile) { // empty mall parking lot at dusk: lamp masts, neon billboards, a mall block, palms
+    const { R } = c;
+    neonPoles(c, 18, ['#ff3fd2', '#2de2e6', '#ffb02e']);
+    for (let tries = 0, made = 0; tries < 400 && made < 6; tries++) { // billboards on stilts facing the lot
+      const i = Math.floor(R() * c.n), side = R() < 0.5 ? -1 : 1, [x, z] = c.at(i, side * (B + 12 + R() * 20));
+      if (!c.free(x, z, 8, B + 8)) continue;
+      const yaw = c.yawAt(i) + Math.PI / 2, neon = c.pick(['#ff3fd2', '#2de2e6', '#a77bff', '#ffb02e']);
+      c.put([box(0.8, 9, 0.8, -4, 4.5, 0, '#2a2440'), box(0.8, 9, 0.8, 4, 4.5, 0, '#2a2440'), box(14, 6, 0.6, 0, 11, 0, '#1a1430')], x, z, yaw);
+      const g = new THREE.BoxGeometry(12.6, 4.6, 0.2).translate(0, 11, 0.4); g.rotateY(yaw); g.translate(x, 0, z);
+      const g2 = new THREE.BoxGeometry(12.6, 4.6, 0.2).translate(0, 11, -0.4); g2.rotateY(yaw); g2.translate(x, 0, z);
+      c.glow(neon, [g, g2]);
+      c.reserve(x, z, 12);
+      made++;
+    }
+    for (let tries = 0, made = 0; tries < 300 && made < 3; tries++) { // mall / arcade blocks
+      const i = Math.floor(R() * c.n), [x, z] = c.at(i, (R() < 0.5 ? -1 : 1) * (B + 45 + R() * 40));
+      if (!c.free(x, z, 30, B + 25)) continue;
+      const yaw = c.yawAt(i), w = 40 + R() * 30, h = 10 + R() * 8;
+      c.put([box(w, h, 26, 0, h / 2, 0, c.pick(['#f2a7cf', '#9fe3ec', '#c9b3f5'])), box(w + 2, 1.2, 28, 0, h + 0.6, 0, '#3a2a63')], x, z, yaw);
+      const g = new THREE.BoxGeometry(w * 0.7, 1.2, 0.3).translate(0, h - 2.5, 13.2); g.rotateY(yaw); g.translate(x, 0, z);
+      const g2 = new THREE.BoxGeometry(w * 0.7, 1.2, 0.3).translate(0, h - 2.5, -13.2); g2.rotateY(yaw); g2.translate(x, 0, z);
+      c.glow(c.pick(['#ff3fd2', '#2de2e6']), [g, g2]);
+      c.reserve(x, z, 40);
+      made++;
+    }
+    horizon(c, mobile ? 16 : 24, () => { const h = 40 + c.R() * 120; return [box(26 + c.R() * 30, h, 26, 0, h / 2, 0, c.pick(['#2b2350', '#3a2a63', '#22325e', '#4a2a5c']))]; });
+  },
+
+  alpine(c, mobile) { // snowy peaks hugging the valley, wooden huts, a distant range
+    const { R } = c;
+    mountains(c, mobile ? 45 : 80, 24, ['#4f6b55', '#5a7560', '#6c7a74', '#7d8580'], 70);
+    horizon(c, mobile ? 20 : 28, () => peak(c, 120 + R() * 100, ['#55607a', '#5d6a86', '#6a6f8a'], 120, 1.3));
+    for (let tries = 0, made = 0; tries < 300 && made < 6; tries++) {
+      const i = Math.floor(R() * c.n), [x, z] = c.at(i, (R() < 0.5 ? -1 : 1) * (B + 10 + R() * 25));
+      if (!c.free(x, z, 6, B + 6)) continue;
+      c.put([box(8, 4, 6, 0, 2, 0, '#7a5034'), part(cone(6.2, 3.4, 4), 0, 5.7, 0, '#3a2a2a', Math.PI / 4), box(1.2, 1.2, 0.2, 2, 2.2, 3.05, '#ffd27a')], x, z, R() * 6.28);
+      made++;
+    }
+    neonPoles(c, 8, ['#2de2e6']);
+  },
+
+  refinery(c, mobile) { // desert refinery: storage tanks, cracking towers with flares, pipe racks, mesas
+    const { R } = c;
+    mountains(c, mobile ? 14 : 22, 60, null, 1e9, 'mesa');
+    horizon(c, mobile ? 18 : 26, () => mesa(c, 60 + c.R() * 110).map((g) => g.scale(1, 2.2, 1)));
+    for (let tries = 0, made = 0; tries < 600 && made < (mobile ? 14 : 24); tries++) {
+      const i = Math.floor(R() * c.n), [x, z] = c.at(i, (R() < 0.5 ? -1 : 1) * (B + 14 + R() * 50));
+      if (!c.free(x, z, 10, B + 8)) continue;
+      if (R() < 0.6) { // tank
+        const r = 5 + R() * 5, h = 6 + R() * 6;
+        c.put([part(cyl(r, r, h, 14), 0, h / 2, 0, c.pick(['#e8e4dc', '#d8d2c8', '#f0b8d0'])), part(cyl(r * 1.02, r * 1.02, 0.6, 14), 0, h * 0.6, 0, '#ff6aa8')], x, z, 0);
+      } else { // tower + flare
+        const h = 22 + R() * 18;
+        c.put([part(cyl(1.6, 2, h, 8), 0, h / 2, 0, '#b8b0a8'), part(cyl(2.2, 2.2, 1, 8), 0, h * 0.4, 0, '#d8452e'), part(cyl(2.2, 2.2, 1, 8), 0, h * 0.75, 0, '#d8452e'),
+          box(6, 0.4, 6, 0, h * 0.4 + 0.7, 0, '#6a6460'), box(6, 0.4, 6, 0, h * 0.75 + 0.7, 0, '#6a6460')], x, z, 0);
+        c.glow('#ffb02e', [new THREE.ConeGeometry(0.9, 3.4, 6).translate(x, h + 1.7, z)]);
+      }
+      c.reserve(x, z, 12);
+      made++;
+    }
+    // pipe racks along a few straights
+    for (const i of straightSpots(c, 4, 80, 16)) {
+      const side = c.R() < 0.5 ? -1 : 1, list = [];
+      for (let k = -30; k <= 30; k += 6) { const [x, z] = c.at(i + k, side * (B + 6)); list.push([x, z]); }
+      for (const [x, z] of list) c.put([box(0.5, 4, 0.5, 0, 2, 0, '#6a6460'), box(3, 0.4, 0.5, 0, 4, 0, '#6a6460')], x, z, c.yawAt(i));
+      const [x0, z0] = list[0], [x1, z1] = list[list.length - 1], L = Math.hypot(x1 - x0, z1 - z0);
+      for (const [o, hex] of [[-0.8, '#c8c0b0'], [0, '#ff6aa8'], [0.8, '#c8c0b0']]) {
+        const g = new THREE.CylinderGeometry(0.3, 0.3, L, 6).rotateZ(Math.PI / 2).translate(0, 4.5, o).rotateY(-Math.atan2(z1 - z0, x1 - x0)).translate((x0 + x1) / 2, 0, (z0 + z1) / 2);
+        c.parts.push(part(g, 0, 0, 0, hex));
+      }
+    }
+    for (let tries = 0, made = 0; tries < 800 && made < (mobile ? 40 : 80); tries++) {
+      const [x, z] = c.at(Math.floor(c.R() * c.n), (c.R() < 0.5 ? -1 : 1) * (B + 4 + c.R() * 70));
+      if (!c.free(x, z, 1, B + 3)) continue;
+      c.put(cactus(c.R), x, z, c.R() * 6.28, 0.8 + c.R() * 0.6);
+      made++;
+    }
+    neonPoles(c, 10, ['#ff3fd2', '#2de2e6']);
+  },
 };
+
+// tall lamp masts just outside the barriers with a glowing head (drift tracks at dusk)
+function neonPoles(c, count, cols) {
+  const step = Math.max(20, Math.floor(c.n / count));
+  for (let k = 0; k < count; k++) {
+    const i = Math.floor(k * step + c.R() * 6), side = k & 1 ? 1 : -1, [x, z] = c.at(i, side * (B + 2.2));
+    if (!c.free(x, z, 0.5, B + 1.5)) continue;
+    c.put([box(0.4, 10, 0.4, 0, 5, 0, '#2a2440'), box(0.3, 0.3, 3, 0, 10, 0, '#2a2440')], x, z, c.yawAt(i) + (side > 0 ? -Math.PI / 2 : Math.PI / 2));
+    const g = new THREE.BoxGeometry(1.4, 0.35, 0.8).translate(0, 9.8, 1.6);
+    g.rotateY(c.yawAt(i) + (side > 0 ? -Math.PI / 2 : Math.PI / 2)); g.translate(x, 0, z);
+    c.glow(cols[k % cols.length], [g]);
+  }
+}
+
 
 function sail() {
   const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 1.8, 1.8, 0, 9.2, 1.6, 0, 1.8, 6.5], 3));

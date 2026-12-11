@@ -108,7 +108,7 @@ export class EngineSynth {
     this.rpmT = 900; this.loadT = 0; this.cut = false; // targets from the game
     this.rpm = 900; this.load = 0; this.vol = 1; this.volT = 0;
     this.phase = 0; this.seed = 12345; this.boost = 0; this.whistle = 0;
-    this.flut = 0; this.bpk = 0; this.fatt = 0; this.fph = 0; this.fnz = 0; this.scp = 0; // lift-off flutter, supercharger phase
+    this.flut = 0; this.bpk = 0; this.fatt = 0; this.fph = 0; this.fnz = 0; this.scp = 0; this.wlp = 0; this.fsm = 0; // lift-off flutter, supercharger phase
     this.pulses = new Float32Array(64 * 4); this.np = 0; // [bank, t, dur, amp]
     const maxDelay = Math.ceil(sampleRate * 0.03);
     this.hdr = [new Float32Array(maxDelay), new Float32Array(maxDelay)]; this.hi = [0, 0]; this.hlp = [0, 0];
@@ -123,7 +123,7 @@ export class EngineSynth {
     this.p = p; this.next = null;
     this.hdr[0].fill(0); this.hdr[1].fill(0); this.tl.fill(0); this.np = 0;
     this.hlp = [0, 0]; this.tlp = 0; this.m1 = this.m2 = this.l1 = this.dcx = this.dcy = 0;
-    this.boost = this.whistle = this.flut = this.bpk = this.fatt = this.fph = this.fnz = this.scp = 0;
+    this.boost = this.whistle = this.flut = this.bpk = this.fatt = this.fph = this.fnz = this.scp = this.wlp = this.fsm = 0;
     const d = (L) => Math.max(2, Math.min(this.hdr[0].length - 1, Math.round(((2 * L) / C_EXHAUST) * this.sr)));
     this.hd = [d(p.header[0]), d(p.header[1])];
     this.td = d(p.tail);
@@ -225,7 +225,9 @@ export class EngineSynth {
         const wh = p.whis || [1500, 4000];
         this.whistle += (2 * Math.PI * (wh[0] + wh[1] * this.boost)) / sr;
         if (this.whistle > 6.2832) this.whistle -= 6.2832;
-        o += Math.sin(this.whistle) * this.boost * 0.03 * p.turbo;
+        // soft whistle: sine + a little 2nd harmonic through a one-pole low-pass, well under the engine note
+        this.wlp += ((Math.sin(this.whistle) + 0.25 * Math.sin(2 * this.whistle)) - this.wlp) * 0.18;
+        o += this.wlp * this.boost * 0.0105 * p.turbo;
         // lift-off with boost: blow-off valve whoosh, or compressor-surge flutter (chat Hz) as it decays.
         // Not on ignition cuts (limiter / paddle shifts keep the throttle open).
         if (p.flut) {
@@ -236,14 +238,15 @@ export class EngineSynth {
             const w = this.rand() - 0.5; this.fnz += (w - this.fnz) * 0.3;
             let g = 1;
             if (p.chat) { this.fph += (2 * Math.PI * p.chat * (0.5 + this.flut)) / sr; g = Math.max(0, Math.sin(this.fph)); g *= g; }
-            o += (w - this.fnz) * g * this.flut * this.fatt * 0.45; // high-passed noise burst
+            this.fsm += ((w - this.fnz) - this.fsm) * 0.7; // gentler, slightly dulled burst
+            o += this.fsm * g * this.flut * this.fatt * 0.24;
           }
         }
       }
       // supercharger: whine locked to crank speed (rotor lobes x belt ratio), swells with throttle
       if (p.sc) {
         this.scp += (2 * Math.PI * (this.rpm / 60) * p.scr) / sr; if (this.scp > 6.2832) this.scp -= 6.2832;
-        o += (Math.sin(this.scp) + 0.4 * Math.sin(2 * this.scp + 0.7) + 0.15 * Math.sin(3 * this.scp)) * p.sc * (0.12 + 0.88 * this.load) * Math.min(1, this.rpm / p.redline + 0.2);
+        o += (Math.sin(this.scp) + 0.4 * Math.sin(2 * this.scp + 0.7) + 0.15 * Math.sin(3 * this.scp)) * p.sc * 0.65 * (0.12 + 0.88 * this.load) * Math.min(1, this.rpm / p.redline + 0.2);
       }
       // listener: camera behind the car, a few meters away -> air/mic roll-off of the harsh top end
       this.l1 += (o - this.l1) * lisA;
