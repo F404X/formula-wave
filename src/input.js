@@ -1,7 +1,7 @@
 // Keyboard, touch buttons, tilt (devicemotion) and gamepad merged into one input state.
 export function createInput({ onRestart, onPause, touchRoot }) {
   const keys = new Set();
-  const touch = { left: false, right: false, gas: false, brake: false };
+  const touch = { left: false, right: false, gas: false, brake: false, hb: false };
   const pointers = new Map(); // pointerId -> ctl
   let tilt = 0, gyroOn = false, gyroInvert = false;
   const state = { steer: 0, throttle: 0, brake: 0, handbrake: false };
@@ -24,7 +24,7 @@ export function createInput({ onRestart, onPause, touchRoot }) {
   window.addEventListener('blur', () => { keys.clear(); pointers.clear(); syncTouch(); releaseStick(); });
 
   function syncTouch() {
-    touch.left = touch.right = touch.gas = touch.brake = false;
+    touch.left = touch.right = touch.gas = touch.brake = touch.hb = false;
     for (const c of pointers.values()) if (c) touch[c] = true;
     touchRoot.querySelectorAll('[data-ctl]').forEach((b) => b.classList.toggle('on', touch[b.dataset.ctl]));
   }
@@ -132,7 +132,7 @@ export function createInput({ onRestart, onPause, touchRoot }) {
       let steer = (keys.has('right') || touch.right ? 1 : 0) - (keys.has('left') || touch.left ? 1 : 0);
       let thr = keys.has('gas') || touch.gas ? 1 : 0;
       let brk = keys.has('brake') || touch.brake ? 1 : 0;
-      let hb = keys.has('hb');
+      let hb = keys.has('hb') || touch.hb;
       if (steer === 0) steer = stick;
       if (gyroOn && steer === 0) steer = tilt;
       const pads = padCount > 0 ? navigator.getGamepads() : NO_PADS; // avoid a per-frame array when no pad

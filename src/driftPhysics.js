@@ -18,6 +18,7 @@ export const DRIFT = {
   PEAK_F: 0.17, PEAK_R: 0.12,    // slip angle of peak force (rad)
   SLIDE_F: 0.92, SLIDE_R: 0.8,   // force kept once fully sliding (fraction of peak)
   FALL: 1.6,                     // how fast the force drops past the peak
+  TURNIN_LOSS: 0.3, TURNIN_RISE: 0.3, TURNIN_FALL: 0.6, TURNIN_MIN_U: 13, // hard steering + throttle at speed progressively unsticks the rear (works with digital touch/keys, no handbrake needed)
   THROTTLE_OVERSTEER: 0.3,      // rear lateral grip lost at full throttle (wheelspin)
   HANDBRAKE_GRIP: 0.3, HANDBRAKE_DECEL: 4,
   ASSIST: 0.9, ASSIST_MAX: 0.5, // counter-steer assist: extra front angle = ASSIST * body slip angle (capped)
@@ -86,12 +87,16 @@ export function stepDrift(c, s, input, track, dt) {
   if (grass) fx -= u * PHYS.GRASS_DRAG;
   if (hb) fx -= Math.sign(u) * D.HANDBRAKE_DECEL;
 
+  // turn-in oversteer: hold steering + throttle at speed and the rear lets go gradually; ease off and it grips back
+  const want = thr > 0.4 && u > D.TURNIN_MIN_U && Math.abs(c.steer) > 0.55 ? 1 : 0;
+  c.dh = clamp((c.dh || 0) + (want ? dt / D.TURNIN_RISE : -dt / D.TURNIN_FALL), 0, 1);
+
   if (u > 1) {
     // lateral tyre forces from slip angles
     const af = delta - Math.atan2(v + D.A * r, ue);
     const ar = -Math.atan2(v - D.B * r, ue);
     const spin = clamp(u / 12, 0, 1);
-    let capR = P.capR * gm * (1 - D.THROTTLE_OVERSTEER * thr * spin);
+    let capR = P.capR * gm * (1 - D.THROTTLE_OVERSTEER * thr * spin) * (1 - D.TURNIN_LOSS * c.dh);
     if (hb) capR *= D.HANDBRAKE_GRIP;
     const capF = P.capF * gm;
     const fyf = capF * tire(af, D.PEAK_F, D.SLIDE_F), fyr = capR * tire(ar, D.PEAK_R, D.SLIDE_R);
